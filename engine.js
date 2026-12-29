@@ -70,9 +70,9 @@
       this.vehicleScore = 0;
       this.autoReason = 'Analyzing';
       this.lutSeeded = false;
-      this.visibility = { label: 'Clear View', level: 0 };
+      this.visibility = { label: 'Good', detail: 'Clear View', level: 0 };
       this.visMeters = 500;
-      this.visMetersLabel = '>500m';
+      this.visMetersLabel = 'Good';
       this.lut.fill(0);
     }
 
@@ -398,43 +398,37 @@
       if (Math.abs(this.nightTarget - this.nightBlend) < 0.004) this.nightBlend = this.nightTarget;
       if (Math.abs(this.dehazeTarget - this.dehazeBlend) < 0.004) this.dehazeBlend = this.dehazeTarget;
 
-      // Relative visibility index & approximate contrast-based distance estimate (NOT calibrated radar)
+      // Relative visibility category for drivers (no false metre precision) + internal range estimate for warnings.
       let rawMeters = 550;
       if (this.isNightFog || this.modeTarget === 2) {
         if (this.haze > 0.52) {
-          this.visibility = { label: 'Dense Night Fog', level: 3 };
+          this.visibility = { label: 'Very Low', detail: 'Dense Night Fog', level: 3 };
           rawMeters = Math.max(15, 70 - (this.haze - 0.52) * 120);
         } else {
-          this.visibility = { label: 'Night Fog', level: 2 };
+          this.visibility = { label: 'Low', detail: 'Night Fog', level: 2 };
           rawMeters = 155 - this.haze * 165;
         }
       } else if (this.nightTarget === 1 && this.light < 0.16) {
-        this.visibility = { label: 'Night Low-Lux', level: 2 };
+        this.visibility = { label: 'Low', detail: 'Night Low-Light', level: 2 };
         rawMeters = 80 + this.contrast * 160;
       } else if (this.haze > 0.62) {
-        this.visibility = { label: 'Dense Fog', level: 3 };
+        this.visibility = { label: 'Very Low', detail: 'Dense Fog', level: 3 };
         rawMeters = Math.max(20, 85 - (this.haze - 0.62) * 175);
       } else if (this.haze > 0.42) {
-        this.visibility = { label: 'Moderate Fog', level: 2 };
+        this.visibility = { label: 'Low', detail: 'Moderate Fog', level: 2 };
         rawMeters = 185 - (this.haze - 0.42) * 520;
       } else if (this.haze > 0.24) {
-        this.visibility = { label: 'Light Mist', level: 1 };
+        this.visibility = { label: 'Medium', detail: 'Light Mist', level: 1 };
         rawMeters = 420 - (this.haze - 0.24) * 1250;
       } else {
-        this.visibility = { label: 'Clear View', level: 0 };
+        this.visibility = { label: 'Good', detail: 'Clear View', level: 0 };
         rawMeters = 600;
       }
       rawMeters = Math.max(15, Math.min(600, rawMeters));
       if (!this.lutSeeded) this.visMeters = rawMeters;
       else this.visMeters += (rawMeters - this.visMeters) * 0.18;
 
-      if (this.visMeters >= 500) {
-        this.visMetersLabel = '>500m';
-      } else if (this.visMeters >= 150) {
-        this.visMetersLabel = '~' + (Math.round(this.visMeters / 10) * 10) + 'm';
-      } else {
-        this.visMetersLabel = '~' + (Math.round(this.visMeters / 5) * 5) + 'm';
-      }
+      this.visMetersLabel = this.visibility.label;
 
       // Guided filter linear coefficients (zero allocations)
       this.boxFilter(Y, this.mI, 8);

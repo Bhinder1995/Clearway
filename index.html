@@ -67,14 +67,16 @@
 
         <!-- Driving Mode: Single Slim Top Bar (nothing else covering the road) -->
         <div id="driveBar" aria-live="polite">
-          <b id="dbVis">Clear View</b>
+          <b id="dbMode">Night Fog</b>
           <span class="db-sep" aria-hidden="true">&bull;</span>
-          <span>Visibility <b id="dbRange">&gt;500m</b></span>
-          <span id="dbSpeedWrap" hidden><span class="db-sep" aria-hidden="true">&bull;</span><b id="dbSpeed">0 km/h</b></span>
+          <span>Visibility <b id="dbVis">Good</b></span>
+          <span class="db-sep" aria-hidden="true">&bull;</span>
+          <span id="dbSpeedWrap"><b id="dbSpeed">Speed --</b></span>
         </div>
 
         <!-- Warning Strip: Appears ONLY when needed (VEHICLE AHEAD / SLOW DOWN + beep) -->
-        <div id="alertStrip" role="alert" aria-live="assertive" hidden>
+        <div id="alertStrip" class="alert-danger" role="alert" aria-live="assertive" hidden>
+          <span class="alert-icon" aria-hidden="true">!</span>
           <span id="alertStripText">SLOW DOWN</span>
         </div>
 
@@ -83,24 +85,24 @@
           Low FPS — frame delay! Look directly at the road.
         </div>
 
-        <!-- Driving Mode: One big thumb-size Day / Night / Auto button bottom-right -->
+        <!-- Driving Mode: compact mode button bottom-right (no overlap) -->
         <button type="button" id="driveModeFab" aria-label="Switch driving mode: Auto, Day, Night" hidden>
           <span id="fabLabel">AUTO</span>
         </button>
 
-        <!-- Minimal low-profile bottom-left corner chips in Driving Mode -->
-        <div id="driveCornerTools" hidden>
-          <button type="button" class="dc-btn" id="btnDriveAi" aria-pressed="false" title="Enable on-device AI detection (animals, bikes, people, cars, trucks)">AI</button>
-          <button type="button" class="dc-btn" id="btnDriveGps" aria-pressed="false" title="Toggle on-device GPS speed">GPS</button>
-          <button type="button" class="dc-btn" id="btnDriveBeep" aria-pressed="true" title="Toggle warning beep">Beep</button>
-          <button type="button" class="dc-btn" id="btnDriveToLab" title="Switch to Test / Demo mode">Test</button>
+        <!-- Driving Mode: compact control pills bottom-left -->
+        <div id="driveCornerTools" aria-label="Driving controls" hidden>
+          <button type="button" class="dc-btn" id="btnDriveAi" aria-pressed="false" title="Enable on-device AI detection (animals, bikes, people, cars, trucks)"><span class="dc-dot" aria-hidden="true"></span>AI</button>
+          <button type="button" class="dc-btn" id="btnDriveGps" aria-pressed="false" title="Toggle on-device GPS speed"><span class="dc-dot" aria-hidden="true"></span>GPS</button>
+          <button type="button" class="dc-btn" id="btnDriveBeep" aria-pressed="true" title="Toggle warning beep"><span class="dc-dot" aria-hidden="true"></span>Beep</button>
+          <button type="button" class="dc-btn dc-btn-muted" id="btnDriveToLab" title="Switch to Test / Demo mode">Test</button>
         </div>
 
         <!-- Full Telemetry Strip (shown ONLY in Lab / Compare View) -->
         <div id="stats" aria-live="polite">
           <div class="stat-pill">
             <span class="stat-k">Visibility</span>
-            <b id="statVis">Clear View</b>
+            <b id="statVis">Good</b>
             <small id="statHaze">Haze 0%</small>
           </div>
           <div class="stat-pill">
@@ -114,9 +116,9 @@
             <small id="statGlarePct">0%</small>
           </div>
           <div class="stat-pill" id="rangePill">
-            <span class="stat-k" id="statRangeLabel">Est. Range</span>
-            <b id="statRange">&gt;500m</b>
-            <small id="statSpeedSub">Optical est.</small>
+            <span class="stat-k" id="statRangeLabel">Speed</span>
+            <b id="statRange">--</b>
+            <small id="statSpeedSub">GPS off</small>
           </div>
         </div>
 
@@ -141,7 +143,7 @@
           <button type="button" class="qf-btn" id="qfEdge" title="Toggle Edge &amp; Lane Assist (E)" aria-pressed="false">Edges</button>
           <button type="button" class="qf-btn" id="qfMirror" title="Windshield HUD Mirror Flip (H)" aria-pressed="false">Mirror</button>
           <button type="button" class="qf-btn" id="qfSnap" title="Save Comparison Snapshot PNG (S)">Snapshot</button>
-          <span class="qf-fps" id="qfFps" title="Developer frame rate &amp; processing time">0 fps</span>
+          <span class="qf-fps" id="qfFps" hidden>0 fps</span>
         </div>
       </div>
 
@@ -161,6 +163,9 @@
           <div class="safety-callout" role="note">
             <strong>Safety Notice:</strong> Built for <em>parked testing, passengers, or securely mounted hands-free use only</em>.
             Never hold or stare at a screen while driving. Digital processing lags slightly behind real life and cannot see through opaque fog.
+          </div>
+          <div class="safety-callout dnd-callout" role="note">
+            <strong>Before driving:</strong> Turn on <em>Do Not Disturb / Driving Focus</em> so notifications do not cover the road view. (Full blocking requires a native app.)
           </div>
 
           <div class="cta-grid">
@@ -328,7 +333,7 @@
             <li><strong>Parked, passenger, or mounted only:</strong> Never hold a phone, tweak sliders, or watch the screen while operating a vehicle.</li>
             <li><strong>Respect physical camera limits:</strong> Software cannot see through opaque fog walls, heavy rain sheets, or objects invisible to the lens.</li>
             <li><strong>Expect slight digital latency:</strong> Real-time image processing lags behind your eyes &mdash; always prioritize looking directly at the road.</li>
-            <li><strong>Relative visibility &amp; hazard alerts:</strong> <code>~40m</code>, optical taillight checks, and optional on-device AI (<em>animals, bikes, people, cars, trucks</em>) are assistance cues only &mdash; not radar or automatic braking.</li>
+            <li><strong>Relative visibility &amp; hazard alerts:</strong> visibility category (<em>Good / Medium / Low / Very Low</em>), optical taillight checks, and optional on-device AI (<em>animals, bikes, people, cars, trucks</em>) are assistance cues only &mdash; not radar or automatic braking.</li>
             <li><strong>Watch live frame rate:</strong> Always test on live video, not only a still photo. ClearWay scales resolution automatically and warns if live video drops below <code>15 fps</code>.</li>
             <li><strong>Avoid windshield reflection:</strong> Only test Mirror HUD mode when parked or using a proper matte anti-glare dash mat off the sightline.</li>
           </ul>
