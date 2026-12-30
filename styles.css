@@ -918,6 +918,41 @@ body.driving-active #stage-wrap {
 .dc-btn[aria-pressed="false"] { border-color: rgba(255,255,255,0.2); background: rgba(4,9,17,0.66); color: rgba(235,246,255,0.82); }
 .dc-btn-muted { min-width: 64px; color: rgba(235, 246, 255, 0.72); }
 
+/* Subtle top-left exit pill in full-screen Driving Mode */
+.dc-exit {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  top: max(10px, env(safe-area-inset-top, 10px));
+  z-index: 15;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(4, 9, 17, 0.64);
+  color: var(--ink);
+  font-size: 1.05rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.dc-exit:active { transform: scale(0.94); }
+
+.dc-btn.is-loading {
+  border-color: var(--warn);
+  color: var(--warn);
+  animation: aiLoadPulse 1s ease-in-out infinite;
+}
+
+@keyframes aiLoadPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
 .qf-fps {
   padding: 4px 8px;
   border-left: 1px solid var(--line-strong);
@@ -1457,10 +1492,62 @@ kbd {
 
   #topbar {
     padding: 7px 10px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .top-actions {
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: flex-end;
   }
 
   .top-status {
     display: none;
+  }
+
+  #driveBar {
+    left: 52%;
+    max-width: calc(100% - 76px);
+    padding: 6px 11px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  #driveCornerTools {
+    left: max(10px, env(safe-area-inset-left, 10px));
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    gap: 5px;
+    max-width: calc(100% - 102px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #driveCornerTools::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dc-btn {
+    min-height: 40px;
+    min-width: 0;
+    padding: 0 10px;
+    font-size: 0.72rem;
+    gap: 5px;
+    flex: 0 0 auto;
+  }
+
+  .dc-btn-muted {
+    min-width: 0;
+  }
+
+  #driveModeFab {
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: max(14px, env(safe-area-inset-bottom, 14px));
+    min-width: 76px;
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 0.78rem;
   }
 
   #quickFloat {
@@ -1475,5 +1562,36 @@ kbd {
 
   .cmp-tag {
     bottom: 48px;
+  }
+}
+
+/* Landscape phone optimization: keep >85% of viewport open for the road */
+@media (max-height: 500px) and (orientation: landscape) {
+  #driveBar {
+    top: max(6px, env(safe-area-inset-top, 6px));
+    padding: 4px 12px;
+    font-size: 0.75rem;
+  }
+
+  .dc-exit {
+    top: max(6px, env(safe-area-inset-top, 6px));
+    width: 30px;
+    height: 30px;
+  }
+
+  #alertStrip {
+    top: 40px;
+    padding: 6px 14px;
+    font-size: 0.88rem;
+  }
+
+  #driveCornerTools,
+  #driveModeFab {
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+  }
+
+  .dc-btn,
+  #driveModeFab {
+    min-height: 36px;
   }
 }

@@ -96,26 +96,26 @@
       const g = this.glare;
       if (this.isNightFog || this.modeTarget === 2) {
         return {
-          strength: Math.round(78 + Math.min(18, h * 24)),
-          glareCut: Math.round(80 + Math.min(18, g * 28)),
-          warm: Math.round(30 + Math.min(20, h * 24)),
-          exposure: this.light < 0.14 ? 10 : 4,
+          strength: Math.round(74 + Math.min(18, h * 22)),
+          glareCut: Math.round(74 + Math.min(18, g * 24)),
+          warm: Math.round(20 + Math.min(16, h * 18)),
+          exposure: this.light < 0.12 ? 18 : this.light < 0.18 ? 10 : 4,
           edge: 0
         };
       }
       if (this.nightTarget === 1) {
         return {
-          strength: Math.round(70 + Math.min(20, (0.28 - Math.min(0.28, this.light)) * 75)),
-          glareCut: Math.round(76 + Math.min(22, g * 32)),
-          warm: 22,
-          exposure: this.light < 0.10 ? 14 : this.light < 0.16 ? 8 : 0,
+          strength: Math.round(76 + Math.min(16, (0.28 - Math.min(0.28, this.light)) * 60)),
+          glareCut: Math.round(64 + Math.min(24, g * 26)),
+          warm: 12,
+          exposure: this.light < 0.09 ? 22 : this.light < 0.15 ? 14 : 6,
           edge: 0
         };
       }
       return {
-        strength: Math.round(52 + Math.min(44, h * 60)),
-        glareCut: Math.round(35 + Math.min(40, g * 50)),
-        warm: h > 0.45 ? 24 : 10,
+        strength: Math.round(54 + Math.min(42, h * 58)),
+        glareCut: Math.round(35 + Math.min(38, g * 48)),
+        warm: h > 0.45 ? 18 : 8,
         exposure: 0,
         edge: 0
       };
@@ -167,6 +167,7 @@
       let lumSqSum = 0;
       let brightPixels = 0;
       let extremePixels = 0;
+      let darkPixels = 0;
       let tailRedCount = 0;
       let tailRedLeft = 0;
       let tailRedRight = 0;
@@ -185,6 +186,7 @@
         const b = data[p + 2] / 255;
         const y = 0.299 * r + 0.587 * g + 0.114 * b;
         Y[i] = y;
+        if (y < 0.09) darkPixels++;
         minRGB[i] = r < g ? (r < b ? r : b) : (g < b ? g : b);
         lumSum += y;
         lumSqSum += y * y;
@@ -340,6 +342,7 @@
       }
 
       const avgDark = darkSum / N;
+      this.darkFrac = darkPixels / N;
       const rawHaze = Math.max(0, Math.min(1, hazeSum / N));
       if (!this.lutSeeded) this.haze = rawHaze;
       else this.haze += (rawHaze - this.haze) * 0.25;
@@ -350,18 +353,19 @@
         this.nightTarget = this.light < nightThreshold ? 1 : 0;
 
         if (this.nightTarget === 1) {
-          // Detect winter night fog using physical veil floor (dark clear night stays below 0.13)
+          const darkFrac = this.darkFrac || 0;
           const nightFogDetected =
-            avgDark >= 0.14 || (avgDark >= 0.11 && this.haze > 0.32 && this.contrast < 0.22);
+            (avgDark >= 0.14 && darkFrac < 0.18) ||
+            (avgDark >= 0.11 && darkFrac < 0.10 && this.haze > 0.42);
           this.dehazeTarget = nightFogDetected ? 1 : 0;
           this.isNightFog = nightFogDetected;
 
           if (nightFogDetected) {
             this.modeTarget = 2; // Night Fog
-            this.autoReason = this.glareAlert ? 'Night fog · High glare' : 'Winter night fog';
+            this.autoReason = this.glareAlert ? 'Night fog / glare' : 'Winter night fog';
           } else {
             this.modeTarget = 1; // Night
-            this.autoReason = this.glareAlert ? 'Low light · High glare' : 'Low light detected';
+            this.autoReason = this.glareAlert ? 'Clear night / glare' : 'Clear night';
           }
         } else {
           this.dehazeTarget = 1;
@@ -376,7 +380,7 @@
         this.dehazeTarget = 1;
         this.isNightFog = true;
         this.modeTarget = 2;
-        this.autoReason = this.glareAlert ? 'Manual Night Fog · Glare' : 'Manual Night Fog';
+        this.autoReason = this.glareAlert ? 'Manual Night Fog / glare' : 'Manual Night Fog';
       } else if (selectedMode === '1') {
         this.nightTarget = 1;
         this.dehazeTarget = 0;
@@ -399,8 +403,20 @@
       if (Math.abs(this.dehazeTarget - this.dehazeBlend) < 0.004) this.dehazeBlend = this.dehazeTarget;
 
       // Relative visibility category for drivers (no false metre precision) + internal range estimate for warnings.
+      // Dark pixels alone are NOT fog: on clear dark nights use higher haze thresholds.
       let rawMeters = 550;
-      if (this.isNightFog || this.modeTarget === 2) {
+      if (this.nightTarget === 1 && !this.isNightFog && this.modeTarget !== 2) {
+        if (this.haze > 0.52) {
+          this.visibility = { label: 'Low', detail: 'Hazy Night', level: 2 };
+          rawMeters = 140;
+        } else if (this.haze > 0.38) {
+          this.visibility = { label: 'Medium', detail: 'Light Haze', level: 1 };
+          rawMeters = 260;
+        } else {
+          this.visibility = { label: 'Good', detail: 'Clear Night', level: 0 };
+          rawMeters = 450;
+        }
+      } else if (this.isNightFog || this.modeTarget === 2) {
         if (this.haze > 0.52) {
           this.visibility = { label: 'Very Low', detail: 'Dense Night Fog', level: 3 };
           rawMeters = Math.max(15, 70 - (this.haze - 0.52) * 120);
@@ -408,9 +424,6 @@
           this.visibility = { label: 'Low', detail: 'Night Fog', level: 2 };
           rawMeters = 155 - this.haze * 165;
         }
-      } else if (this.nightTarget === 1 && this.light < 0.16) {
-        this.visibility = { label: 'Low', detail: 'Night Low-Light', level: 2 };
-        rawMeters = 80 + this.contrast * 160;
       } else if (this.haze > 0.62) {
         this.visibility = { label: 'Very Low', detail: 'Dense Fog', level: 3 };
         rawMeters = Math.max(20, 85 - (this.haze - 0.62) * 175);

@@ -48,10 +48,12 @@
   const driveModeFab = $('driveModeFab');
   const fabLabel = $('fabLabel');
   const driveCornerTools = $('driveCornerTools');
+  const btnDriveExit = $('btnDriveExit');
   const btnDriveAi = $('btnDriveAi');
   const btnDriveGps = $('btnDriveGps');
   const btnDriveBeep = $('btnDriveBeep');
   const btnDriveToLab = $('btnDriveToLab');
+  const btnAiQuality = $('btnAiQuality');
   const topStatus = $('topStatus');
   const liveDot = $('liveDot');
   const sourceLabel = $('sourceLabel');
@@ -128,14 +130,17 @@
   let lastBeepAt = 0;
   let lastAlertText = '';
 
-  // Adaptive resolution scaling for live video (protects real-road latency & battery)
-  const RES_STEPS = [1280, 960, 720, 640];
+  // Adaptive resolution scaling (starts crisp HD on phone, Full HD on desktop, auto-recovers!)
+  const RES_STEPS = [1920, 1280, 960, 720];
   const isMobileHint = (navigator.maxTouchPoints || 0) > 0 && window.innerWidth <= 920;
-  let resStepIdx = isMobileHint ? 1 : 0;
+  let baseResIdx = isMobileHint ? 1 : 0;
+  let resStepIdx = baseResIdx;
   let lowFpsSince = 0;
+  let highFpsSince = 0;
   let lastScaleChangeAt = 0;
   let lagWarning = false;
   let lastAnalysisAt = 0;
+  let lastRenderedAt = 0;
   let minFpsSeen = 0;
   let texImgW = 0;
   let texImgH = 0;
@@ -213,8 +218,8 @@
       antialias: false,
       depth: false,
       stencil: false,
-      preserveDrawingBuffer: false, // Faster swaps & less heat on mobile GPUs
-      desynchronized: true          // Lower glass-to-glass latency where supported
+      preserveDrawingBuffer: false, // Faster GPU swaps & cooler phone
+      powerPreference: 'high-performance'
     });
     if (!gl) {
       say('WebGL is unavailable in this browser. Please enable hardware acceleration or use Chrome, Edge, or Safari.');
@@ -337,9 +342,15 @@
     overlay.style.top = ry + 'px';
     overlay.style.width = rw + 'px';
     overlay.style.height = rh + 'px';
-    if (hazardCanvas && (hazardCanvas.width !== Math.round(rw) || hazardCanvas.height !== Math.round(rh))) {
-      hazardCanvas.width = Math.max(2, Math.round(rw));
-      hazardCanvas.height = Math.max(2, Math.round(rh));
+    if (hazardCanvas) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const hw = Math.max(2, Math.round(rw * dpr));
+      const hh = Math.max(2, Math.round(rh * dpr));
+      if (hazardCanvas.width !== hw || hazardCanvas.height !== hh) {
+        hazardCanvas.width = hw;
+        hazardCanvas.height = hh;
+        if (detector) detector._boxSig = '';
+      }
     }
   }
 
@@ -414,6 +425,7 @@
     document.body.classList.toggle('driving-active', isDriving);
     driveModeFab.hidden = !isDriving;
     driveCornerTools.hidden = !isDriving;
+    if (btnDriveExit) btnDriveExit.hidden = !isDriving;
     document.querySelectorAll('[data-ui-set]').forEach((b) => {
       b.setAttribute('aria-pressed', b.dataset.uiSet === uiMode ? 'true' : 'false');
     });
@@ -466,7 +478,7 @@
     gpsSpeedKmh = null;
     gpsActive = false;
     btnDriveGps.setAttribute('aria-pressed', 'false');
-    dbSpeed.textContent = 'Speed --';
+    dbSpeed.textContent = '-- km/h';
     dbSpeedWrap.hidden = false;
   }
 
@@ -482,7 +494,7 @@
     }
     gpsActive = true;
     btnDriveGps.setAttribute('aria-pressed', 'true');
-    dbSpeed.textContent = 'Speed ...';
+    dbSpeed.textContent = '...';
     gpsWatchId = navigator.geolocation.watchPosition(
       (pos) => {
         const ms = pos.coords && pos.coords.speed;
@@ -502,12 +514,23 @@
     if (!detector) return;
     const active = detector.enabled && detector.status === 'ready';
     const loading = detector.status === 'loading';
-    const text = loading ? 'AI...' : active ? 'AI ON' : 'AI OFF';
-    const labText = loading ? 'AI Loading...' : active ? 'AI On' : 'AI Off';
+    const offline = detector.status === 'offline';
+    const text = loading ? 'AI…' : active ? 'AI ON' : offline ? 'Retry AI' : 'AI';
+    const labText = loading ? 'AI Loading…' : active ? `AI On (${detector.backend})` : offline ? 'AI Retry' : 'AI Detect';
     btnDriveAi.innerHTML = `<span class="dc-dot" aria-hidden="true"></span>${text}`;
-    btnDriveAi.setAttribute('aria-pressed', active || loading ? 'true' : 'false');
+    btnDriveAi.classList.toggle('is-loading', loading);
+    btnDriveAi.setAttribute('aria-pressed', active ? 'true' : 'false');
     qfAi.textContent = labText;
-    qfAi.setAttribute('aria-pressed', active || loading ? 'true' : 'false');
+    qfAi.setAttribute('aria-pressed', active ? 'true' : 'false');
+    if (btnAiQuality) {
+      const isAcc = detector.quality === 'accurate';
+      btnAiQuality.textContent = isAcc ? 'AI: Accurate' : 'AI: Fast';
+      btnAiQuality.setAttribute('aria-pressed', isAcc ? 'true' : 'false');
+    }
+  }
+
+  if (detector) {
+    detector.onStatusChange = () => syncAiButtons();
   }
 
   async function toggleAi() {
@@ -517,19 +540,20 @@
       detector.disable();
       if (hazardCanvas) hazardCanvas.getContext('2d').clearRect(0, 0, hazardCanvas.width, hazardCanvas.height);
       syncAiButtons();
-      say('AI hazard detection off (optical taillight alert stays active).', 2400);
+      say('AI off (optical taillight alert stays active).', 2200);
       return;
     }
     if (detector.status === 'loading') return;
-    say('Loading on-device AI detector (animals, bikes, people, trucks)…', 0);
+    say('Preparing on-device AI (animals, bikes, people, trucks)…', 0);
     const p = detector.enable();
     syncAiButtons();
     const ok = await p;
     syncAiButtons();
     if (ok) {
-      say('AI detector ready — running 100% locally on your device.', 2800);
+      const modeInfo = detector.backend === 'wasm' ? 'WASM · smooth' : detector.backend.toUpperCase();
+      say(`AI ready (${modeInfo}) — 100% on-device.`, 2800);
     } else {
-      say('AI model unavailable offline — using built-in optical alerts.', 3400);
+      say('AI unavailable offline or timed out — optical alerts stay active.', 3600);
     }
   }
 
@@ -604,9 +628,11 @@
     camControls.hidden = kind !== 'camera';
     mediaBar.hidden = kind !== 'video';
     view.classList.toggle('has-media-bar', kind === 'video');
-    resStepIdx = isMobileHint && (kind === 'camera' || kind === 'video') ? 1 : 0;
+    resStepIdx = baseResIdx;
     lowFpsSince = 0;
+    highFpsSince = 0;
     lastAnalysisAt = 0;
+    lastRenderedAt = 0;
     minFpsSeen = 0;
     fpsSmooth = 0;
     lagWarning = false;
@@ -638,6 +664,7 @@
     viewSwitcher.hidden = true;
     driveModeFab.hidden = true;
     driveCornerTools.hidden = true;
+    if (btnDriveExit) btnDriveExit.hidden = true;
     btnHome.hidden = true;
     glareBanner.hidden = true;
     alertStrip.hidden = true;
@@ -691,15 +718,30 @@
     stopActiveSources();
     facingMode = requestedFacing;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30 }
-        },
-        audio: false
-      });
+      let stream;
+      try {
+        // Request crisp Full HD stream first for maximum fog/night clarity
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30, max: 60 }
+          },
+          audio: false
+        });
+      } catch {
+        // Safe HD fallback if a phone camera rejects 1080p constraints
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 }
+          },
+          audio: false
+        });
+      }
       activeStream = stream;
       video.srcObject = stream;
       video.loop = false;
@@ -854,21 +896,34 @@
       demo.render(dt);
     }
 
-    // Watchdog for frozen live camera
+    // Watchdog & duplicate-frame skip for live camera (saves huge GPU/battery on 60/90/120Hz phones!)
     if (sourceKind === 'camera') {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         lastVideoChangeAt = now;
         if (!msgEl.hidden && msgEl.textContent.startsWith('Camera frozen')) say('');
-      } else if (now - lastVideoChangeAt > 900) {
-        say('Camera feed paused or frozen — keep eyes on the road.');
-        return;
+      } else {
+        if (now - lastVideoChangeAt > 1200) {
+          say('Camera feed paused or frozen — keep eyes on the road.');
+        }
+        // Only re-render duplicate camera frame if user tweaked a slider/mode/theme
+        if (!needsStaticRender) {
+          // Still allow non-blocking AI box redraw while camera delivers next frame
+          if (detector && detector.enabled && detector.status === 'ready') {
+            detector.drawBoxes(hazardCanvas, prefs.mirror);
+          }
+          return;
+        }
       }
     }
 
     // Skip redundant GPU uploads on static images / paused videos unless controls changed
     const isStatic = sourceKind === 'image' || (sourceKind === 'video' && video.paused);
     if (isStatic && !needsStaticRender) {
+      if (detector && detector.enabled && detector.status === 'ready') {
+        detector.tick(activeSrc, now, { isNight: engine.nightTarget === 1, isFog: engine.dehazeTarget === 1 });
+        detector.drawBoxes(hazardCanvas, prefs.mirror);
+      }
       return;
     }
 
@@ -877,7 +932,8 @@
     if (!srcW || !srcH) return;
 
     const t0 = performance.now();
-    const maxW = sourceKind === 'camera' || sourceKind === 'video' ? RES_STEPS[resStepIdx] : 1280;
+    // Keep crisp resolution even when AI is enabled (AI now runs off-GPU on WASM!)
+    const maxW = sourceKind === 'camera' || sourceKind === 'video' ? RES_STEPS[resStepIdx] : 1920;
     const scale = Math.min(1, maxW / srcW);
     const cw = Math.max(2, (srcW * scale) | 0);
     const ch = Math.max(2, (srcH * scale) | 0);
@@ -889,7 +945,7 @@
       syncOverlayRect();
     }
 
-    // Run DCP/GuidedFilter/CLAHE analysis at ~9 Hz (saves CPU/heat on 30-60fps live feeds)
+    // Run DCP/GuidedFilter/CLAHE analysis at ~9 Hz (saves CPU/heat on live feeds)
     if (frameCount === 0 || isStatic || now - lastAnalysisAt >= 110) {
       lastAnalysisAt = now;
       engine.analyse(activeSrc, prefs.mode, dt);
@@ -901,11 +957,11 @@
     const upW = activeSrc.videoWidth || activeSrc.naturalWidth || activeSrc.width;
     const upH = activeSrc.videoHeight || activeSrc.naturalHeight || activeSrc.height;
     if (texImgW !== upW || texImgH !== upH) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, activeSrc);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, activeSrc);
       texImgW = upW;
       texImgH = upH;
     } else {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, activeSrc);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, activeSrc);
     }
 
     // In Drive Mode, apply fully automatic tuning; in Lab Mode, obey user sliders
@@ -934,26 +990,41 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     needsStaticRender = false;
 
-    // Run non-blocking on-device AI hazard detector on the CLEARWAY-ENHANCED frame
-    // (called synchronously right after drawArrays so preserveDrawingBuffer:false stays valid!)
+    // Run non-blocking on-device AI hazard detector directly from activeSrc
+    // (ZERO WebGL readback stall, road-horizon crop, mirror-accurate box overlay!)
     if (detector && detector.enabled && detector.status === 'ready') {
-      detector.tick(canvas, now);
+      detector.tick(activeSrc, now, {
+        isNight: engine.nightTarget === 1,
+        isFog: engine.dehazeTarget === 1
+      });
       detector.drawBoxes(hazardCanvas, prefs.mirror);
     }
 
-    // Smoothed timing metrics
+    // Measure TRUE new-frame FPS & render time
     const renderMs = performance.now() - t0;
     msSmooth = msSmooth ? msSmooth * 0.85 + renderMs * 0.15 : renderMs;
-    const instFps = Math.min(120, 1 / dt);
+    const frameDelta = lastRenderedAt ? Math.max(0.001, (now - lastRenderedAt) / 1000) : dt;
+    lastRenderedAt = now;
+    const instFps = Math.min(120, 1 / frameDelta);
     fpsSmooth = fpsSmooth ? fpsSmooth * 0.88 + instFps * 0.12 : instFps;
 
-    // Adaptive resolution & <15 fps real-road lag guard on live camera/video
+    // Adaptive resolution with automatic upscale recovery when GPU has headroom
     const isLiveStream = sourceKind === 'camera' || (sourceKind === 'video' && !video.paused);
-    if (isLiveStream && frameCount > 15) {
+    if (isLiveStream && frameCount > 12) {
       if (minFpsSeen === 0 || fpsSmooth < minFpsSeen) minFpsSeen = fpsSmooth;
-      if (fpsSmooth < 18 && now - lastScaleChangeAt > 2000 && resStepIdx < RES_STEPS.length - 1) {
+      if (fpsSmooth < 18 && now - lastScaleChangeAt > 2500 && resStepIdx < RES_STEPS.length - 1) {
         resStepIdx++;
         lastScaleChangeAt = now;
+        highFpsSince = 0;
+      } else if (fpsSmooth > 26 && msSmooth < 14 && resStepIdx > baseResIdx) {
+        if (!highFpsSince) highFpsSince = now;
+        if (now - highFpsSince > 6000) {
+          resStepIdx--;
+          lastScaleChangeAt = now;
+          highFpsSince = 0;
+        }
+      } else {
+        highFpsSince = 0;
       }
       if (fpsSmooth < 15) {
         if (!lowFpsSince) lowFpsSince = now;
@@ -1040,424 +1111,13 @@
       $('statSpeedSub').textContent = gpsSpeedKmh !== null ? 'GPS on' : 'GPS off';
 
       const minNote = minFpsSeen > 0 && !isStatic ? ' (min ' + Math.round(minFpsSeen) + ')' : '';
-      qfFps.textContent = isStatic ? '' : Math.round(fpsSmooth) + ' fps' + minNote;
+      qfFps.hidden = isStatic;
+      qfFps.textContent = isStatic ? '' : `${Math.round(fpsSmooth)} fps${minNote} · ${cw}px`;
 
       glareBanner.hidden = !engine.glareAlert;
       lagBanner.hidden = !lagWarning;
       if (lagWarning) {
         lagBanner.textContent = `Low FPS (${Math.round(fpsSmooth)} fps) - frame delay. Look at the road.`;
-      }
-    }
-  }
-
-  // ---------------- Camera Controls ----------------
-  function inspectCameraCapabilities(stream) {
-    const track = stream.getVideoTracks()[0];
-    if (!track || typeof track.getCapabilities !== 'function') return;
-    const caps = track.getCapabilities();
-
-    // Request continuous focus, exposure & white-balance where supported so fog doesn't blur/pump
-    const advanced = {};
-    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-      advanced.focusMode = 'continuous';
-    }
-    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
-      advanced.exposureMode = 'continuous';
-    }
-    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
-      advanced.whiteBalanceMode = 'continuous';
-    }
-    if (Object.keys(advanced).length > 0) {
-      track.applyConstraints({ advanced: [advanced] }).catch(() => {});
-    }
-
-    if (caps.torch) {
-      btnTorch.hidden = false;
-    }
-    if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-      zoomRow.hidden = false;
-      const min = Math.max(100, Math.round(caps.zoom.min * 100));
-      const max = Math.min(400, Math.round(caps.zoom.max * 100));
-      camZoom.min = String(min);
-      camZoom.max = String(max);
-      camZoom.value = String(min);
-      camZoomVal.textContent = (min / 100).toFixed(1) + '\u00d7';
-    }
-  }
-
-  async function startCamera(requestedFacing = facingMode) {
-    if (!initGL()) return;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      say('Camera requires HTTPS or localhost in a modern browser. Try the built-in demos or upload a video/photo.');
-      return;
-    }
-    stopActiveSources();
-    facingMode = requestedFacing;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: facingMode },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          frameRate: { ideal: 30 }
-        },
-        audio: false
-      });
-      activeStream = stream;
-      video.srcObject = stream;
-      video.loop = false;
-      await video.play();
-      inspectCameraCapabilities(stream);
-      enterSession('camera', video, facingMode === 'environment' ? 'Live Rear Cam' : 'Live Front Cam');
-      requestWakeLock();
-    } catch (err) {
-      console.warn('Camera error:', err);
-      say('Camera access unavailable or denied. Allow camera permission, or try the built-in Fog/Night demos.');
-    }
-  }
-
-  btnCamFlip.onclick = () => {
-    const next = facingMode === 'environment' ? 'user' : 'environment';
-    startCamera(next);
-  };
-
-  btnTorch.onclick = async () => {
-    if (!activeStream) return;
-    const track = activeStream.getVideoTracks()[0];
-    if (!track) return;
-    torchOn = !torchOn;
-    try {
-      await track.applyConstraints({ advanced: [{ torch: torchOn }] });
-      btnTorch.setAttribute('aria-pressed', torchOn ? 'true' : 'false');
-    } catch {
-      torchOn = false;
-      btnTorch.setAttribute('aria-pressed', 'false');
-      say('Torch is not supported on this camera lens.', 3000);
-    }
-  };
-
-  camZoom.oninput = async () => {
-    const z = Number(camZoom.value) / 100;
-    camZoomVal.textContent = z.toFixed(1) + '\u00d7';
-    if (!activeStream) return;
-    const track = activeStream.getVideoTracks()[0];
-    if (!track) return;
-    try {
-      await track.applyConstraints({ advanced: [{ zoom: z }] });
-    } catch { /* ignore unsupported zoom steps */ }
-  };
-
-  // ---------------- File Upload (Video / Image) ----------------
-  $('fileInput').onchange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = ''; // Allow re-selecting the exact same file
-    if (!file || !initGL()) return;
-
-    stopActiveSources();
-    const url = URL.createObjectURL(file);
-    activeObjectUrl = url;
-
-    if (file.type.startsWith('image/')) {
-      const img = new Image();
-      img.onload = () => {
-        enterSession('image', img, 'Photo: ' + file.name.slice(0, 22));
-      };
-      img.onerror = () => {
-        stopActiveSources();
-        say('Could not load that image file.');
-      };
-      img.src = url;
-    } else {
-      video.loop = true;
-      video.src = url;
-      video.play()
-        .then(() => enterSession('video', video, 'Video: ' + file.name.slice(0, 22)))
-        .catch(() => {
-          stopActiveSources();
-          say('This video format cannot be decoded by your browser.');
-        });
-    }
-  };
-
-  // ---------------- Built-in Synthetic Demos ----------------
-  function startDemo(kind) {
-    if (!initGL()) return;
-    stopActiveSources();
-    demo.setMode(kind);
-    const label =
-      kind === 'nightfog'
-        ? 'Demo: Winter Night Fog'
-        : kind === 'night'
-          ? 'Demo: Night Glare'
-          : 'Demo: Foggy Highway';
-    // Match manual mode cleanly if user is not on Auto
-    if (prefs.mode !== 'a') {
-      prefs.mode = kind === 'nightfog' ? '2' : kind === 'night' ? '1' : '0';
-      syncControlUI();
-    }
-    const cDemo = demo.render(0.016);
-    enterSession('demo', cDemo, label);
-    // Show helpful 50/50 split on demo start so before/after impact is instant
-    if (prefs.cmp === 0) {
-      prefs.cmp = 50;
-      syncControlUI();
-    }
-  }
-
-  $('demoFog').onclick = () => startDemo('fog');
-  $('demoNight').onclick = () => startDemo('night');
-  $('demoNightFog').onclick = () => startDemo('nightfog');
-  $('go').onclick = () => { unlockAudio(); startCamera(facingMode); };
-  btnHome.onclick = goHome;
-  $('brandHome').onclick = (e) => {
-    if (sourceKind !== 'none') {
-      e.preventDefault();
-      goHome();
-    }
-  };
-
-  // ---------------- Media Playback Controls ----------------
-  mbPlay.onclick = () => {
-    if (sourceKind !== 'video') return;
-    if (video.paused) {
-      video.play().catch(() => {});
-      mbPlay.textContent = 'Pause';
-      mbPlay.setAttribute('aria-pressed', 'false');
-    } else {
-      video.pause();
-      mbPlay.textContent = 'Play';
-      mbPlay.setAttribute('aria-pressed', 'true');
-    }
-  };
-
-  mbLoop.onclick = () => {
-    video.loop = !video.loop;
-    mbLoop.setAttribute('aria-pressed', video.loop ? 'true' : 'false');
-  };
-
-  mbSeek.addEventListener('pointerdown', () => { seeking = true; });
-  mbSeek.addEventListener('pointerup', () => { seeking = false; });
-  mbSeek.oninput = () => {
-    if (sourceKind === 'video' && Number.isFinite(video.duration)) {
-      video.currentTime = (Number(mbSeek.value) / 1000) * video.duration;
-      needsStaticRender = true;
-    }
-  };
-
-  // ---------------- Main Render Loop ----------------
-  function loop(now) {
-    rafId = requestAnimationFrame(loop);
-    if (!gl || contextLost || !activeSrc || sourceKind === 'none') return;
-
-    const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameAt) / 1000));
-    lastFrameAt = now;
-
-    // Advance synthetic animated demo
-    if (sourceKind === 'demo') {
-      demo.render(dt);
-    }
-
-    // Watchdog for frozen live camera
-    if (sourceKind === 'camera') {
-      if (video.currentTime !== lastVideoTime) {
-        lastVideoTime = video.currentTime;
-        lastVideoChangeAt = now;
-        if (!msgEl.hidden && msgEl.textContent.startsWith('Camera frozen')) say('');
-      } else if (now - lastVideoChangeAt > 900) {
-        say('Camera feed paused or frozen — keep eyes on the road.');
-        return;
-      }
-    }
-
-    // Skip redundant GPU uploads on static images / paused videos unless controls changed
-    const isStatic = sourceKind === 'image' || (sourceKind === 'video' && video.paused);
-    if (isStatic && !needsStaticRender) {
-      return;
-    }
-
-    const srcW = activeSrc.videoWidth || activeSrc.naturalWidth || activeSrc.width;
-    const srcH = activeSrc.videoHeight || activeSrc.naturalHeight || activeSrc.height;
-    if (!srcW || !srcH) return;
-
-    const t0 = performance.now();
-    const maxW = sourceKind === 'camera' || sourceKind === 'video' ? RES_STEPS[resStepIdx] : 1280;
-    const scale = Math.min(1, maxW / srcW);
-    const cw = Math.max(2, (srcW * scale) | 0);
-    const ch = Math.max(2, (srcH * scale) | 0);
-
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
-      gl.viewport(0, 0, cw, ch);
-      syncOverlayRect();
-    }
-
-    // Run DCP/GuidedFilter/CLAHE analysis at ~9 Hz (saves CPU/heat on 30-60fps live feeds)
-    if (frameCount === 0 || isStatic || now - lastAnalysisAt >= 110) {
-      lastAnalysisAt = now;
-      engine.analyse(activeSrc, prefs.mode, dt);
-      uploadAnalysisTextures();
-    }
-    frameCount++;
-
-    gl.activeTexture(gl.TEXTURE0);
-    const upW = activeSrc.videoWidth || activeSrc.naturalWidth || activeSrc.width;
-    const upH = activeSrc.videoHeight || activeSrc.naturalHeight || activeSrc.height;
-    if (texImgW !== upW || texImgH !== upH) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, activeSrc);
-      texImgW = upW;
-      texImgH = upH;
-    } else {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, activeSrc);
-    }
-
-    // In Drive Mode, apply fully automatic tuning; in Lab Mode, obey user sliders
-    const autoTune = uiMode === 'drive' ? engine.getAutoTuning() : null;
-    const effStrength = autoTune ? autoTune.strength : prefs.strength;
-    const effGlareCut = autoTune ? autoTune.glareCut : prefs.glareCut;
-    const effWarm = autoTune ? autoTune.warm : prefs.warm;
-    const effEdge = autoTune ? autoTune.edge : prefs.edge;
-    const effCmp = uiMode === 'drive' ? 0 : prefs.cmp;
-
-    const themeRgb = (THEMES[prefs.theme] || THEMES.cyan).rgb;
-    gl.uniform2f(uniforms.uPx, 1 / cw, 1 / ch);
-    gl.uniform3fv(uniforms.uA, engine.A);
-    gl.uniform1f(uniforms.uDehaze, engine.dehazeBlend);
-    gl.uniform1f(uniforms.uNight, engine.nightBlend);
-    gl.uniform1f(uniforms.uStrength, effStrength / 100);
-    gl.uniform1f(uniforms.uGlareCut, effGlareCut / 100);
-    gl.uniform1f(uniforms.uWarm, effWarm / 100);
-    gl.uniform1f(uniforms.uExposure, (autoTune ? autoTune.exposure : prefs.exposure) / 100);
-    gl.uniform1f(uniforms.uEdge, effEdge / 100);
-    gl.uniform3f(uniforms.uEdgeColor, themeRgb[0], themeRgb[1], themeRgb[2]);
-    gl.uniform1f(uniforms.uCmp, effCmp / 100);
-    gl.uniform1f(uniforms.uCompareActive, effCmp > 0 && effCmp < 100 ? 1.0 : 0.0);
-    gl.uniform1f(uniforms.uMirror, prefs.mirror ? 1.0 : 0.0);
-
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    needsStaticRender = false;
-
-    // Run non-blocking on-device AI hazard detector on the CLEARWAY-ENHANCED frame
-    // (called synchronously right after drawArrays so preserveDrawingBuffer:false stays valid!)
-    if (detector && detector.enabled && detector.status === 'ready') {
-      detector.tick(canvas, now);
-      detector.drawBoxes(hazardCanvas, prefs.mirror);
-    }
-
-    // Smoothed timing metrics
-    const renderMs = performance.now() - t0;
-    msSmooth = msSmooth ? msSmooth * 0.85 + renderMs * 0.15 : renderMs;
-    const instFps = Math.min(120, 1 / dt);
-    fpsSmooth = fpsSmooth ? fpsSmooth * 0.88 + instFps * 0.12 : instFps;
-
-    // Adaptive resolution & <15 fps real-road lag guard on live camera/video
-    const isLiveStream = sourceKind === 'camera' || (sourceKind === 'video' && !video.paused);
-    if (isLiveStream && frameCount > 15) {
-      if (minFpsSeen === 0 || fpsSmooth < minFpsSeen) minFpsSeen = fpsSmooth;
-      if (fpsSmooth < 18 && now - lastScaleChangeAt > 2000 && resStepIdx < RES_STEPS.length - 1) {
-        resStepIdx++;
-        lastScaleChangeAt = now;
-      }
-      if (fpsSmooth < 15) {
-        if (!lowFpsSince) lowFpsSince = now;
-        if (now - lowFpsSince > 1500) lagWarning = true;
-      } else {
-        lowFpsSince = 0;
-        lagWarning = false;
-      }
-    } else {
-      lagWarning = false;
-    }
-
-    // Update video scrubber
-    if (sourceKind === 'video' && Number.isFinite(video.duration) && !seeking) {
-      mbSeek.value = String(Math.round((video.currentTime / video.duration) * 1000));
-      mbTime.textContent = formatTime(video.currentTime) + ' / ' + formatTime(video.duration);
-    }
-
-    // Throttled HUD updates (~4 Hz for readability)
-    if (now - lastHudUpdate > 240 || isStatic) {
-      lastHudUpdate = now;
-      const modeText =
-        engine.modeTarget === 2 ? 'Night Fog' : engine.modeTarget === 1 ? 'Night' : 'Fog';
-      const hazePct = Math.round(engine.haze * 100);
-      const glarePct = Math.round(engine.glare * 100);
-      const speedText = gpsSpeedKmh !== null ? gpsSpeedKmh + ' km/h' : 'Speed --';
-
-      dbMode.textContent = modeText;
-      dbVis.textContent = engine.visibility.label;
-      dbSpeed.textContent = speedText;
-      dbSpeedWrap.hidden = false;
-
-      // Single big thumb-size Day / Night / Auto button (bottom-right)
-      if (prefs.mode === 'a') {
-        fabLabel.textContent = 'AUTO';
-        driveModeFab.className = 'is-auto';
-      } else if (prefs.mode === '0') {
-        fabLabel.textContent = 'DAY';
-        driveModeFab.className = 'is-day';
-      } else {
-        fabLabel.textContent = 'NIGHT';
-        driveModeFab.className = 'is-night';
-      }
-
-      // Red warning strip priority:
-      // 1. SLOW DOWN (GPS speed vs visibility)
-      // 2. On-device AI hazard (ANIMAL ON ROAD / PERSON AHEAD / BIKE / TRUCK / BUS / VEHICLE)
-      // 3. Offline optical taillight fallback (VEHICLE AHEAD)
-      const speedWarn = engine.checkSpeedWarning(gpsSpeedKmh);
-      const aiHazard = detector && detector.enabled ? detector.topHazard : null;
-      const alertText =
-        speedWarn ||
-        (aiHazard ? aiHazard.alert : '') ||
-        (engine.vehicleAhead ? 'VEHICLE AHEAD' : '');
-      if (alertText) {
-        alertStripText.textContent = alertText;
-        alertStrip.hidden = false;
-        const urgent =
-          alertText === 'SLOW DOWN' ||
-          alertText === 'ANIMAL ON ROAD' ||
-          alertText === 'PERSON AHEAD' ||
-          (aiHazard && aiHazard.isUrgent);
-        if (alertText !== lastAlertText || uiMode === 'drive') {
-          playAlertBeep(urgent);
-        }
-        lastAlertText = alertText;
-      } else {
-        alertStrip.hidden = true;
-        lastAlertText = '';
-      }
-
-      // Full Lab cards (driver-meaningful range/speed instead of "Static 37.6ms")
-      $('statVis').textContent = engine.visibility.label;
-      $('statHaze').textContent = 'Haze ' + hazePct + '%';
-      $('statMode').textContent = modeText;
-      $('statReason').textContent = engine.autoReason;
-
-      $('statGlare').textContent = glarePct > 42 ? 'High' : glarePct > 18 ? 'Mod' : 'Low';
-      $('statGlarePct').textContent = glarePct + '%';
-      glarePill.classList.toggle('is-alert', engine.glareAlert);
-
-      if (speedText) {
-        $('statRangeLabel').textContent = 'GPS Speed';
-        $('statRange').textContent = speedText;
-        $('statSpeedSub').textContent = 'Vis ' + engine.visMetersLabel + ' est.';
-      } else {
-        $('statRangeLabel').textContent = 'Est. Range';
-        $('statRange').textContent = engine.visMetersLabel;
-        $('statSpeedSub').textContent = 'Contrast est.';
-      }
-
-      // Compact developer readout in Lab quick bar only (with min FPS for field tests)
-      const minNote = minFpsSeen > 0 && !isStatic ? ' (min ' + Math.round(minFpsSeen) + ')' : '';
-      qfFps.textContent = isStatic
-        ? 'Static · ' + msSmooth.toFixed(0) + 'ms'
-        : Math.round(fpsSmooth) + ' fps' + minNote + ' · ' + cw + 'px';
-
-      glareBanner.hidden = !engine.glareAlert;
-      lagBanner.hidden = !lagWarning;
-      if (lagWarning) {
-        lagBanner.textContent = `Low FPS (${Math.round(fpsSmooth)} fps) — frame delay! Look directly at the road.`;
       }
     }
   }
@@ -1533,6 +1193,9 @@
       prefs.cmp = 0;
       renderSingleImmediate();
       ctx.drawImage(canvas, w, 0, w, h);
+      if (detector && detector.enabled && hazardCanvas && hazardCanvas.width > 0) {
+        ctx.drawImage(hazardCanvas, w, 0, w, h);
+      }
       prefs.cmp = prevCmp;
       renderSingleImmediate();
 
@@ -1544,6 +1207,9 @@
     } else {
       renderSingleImmediate();
       ctx.drawImage(canvas, 0, 0, w, h);
+      if (detector && detector.enabled && hazardCanvas && hazardCanvas.width > 0) {
+        ctx.drawImage(hazardCanvas, 0, 0, w, h);
+      }
     }
 
     // Stamp bar
@@ -1605,8 +1271,18 @@
     savePrefs();
   };
 
+  if (btnDriveExit) btnDriveExit.onclick = goHome;
   btnDriveAi.onclick = toggleAi;
   qfAi.onclick = toggleAi;
+  if (btnAiQuality) {
+    btnAiQuality.onclick = async () => {
+      if (!detector) return;
+      const next = detector.quality === 'accurate' ? 'fast' : 'accurate';
+      say(next === 'accurate' ? 'Switching to Accurate AI model…' : 'Switching to Fast AI model…', 2400);
+      await detector.setQuality(next);
+      syncAiButtons();
+    };
+  }
   btnDriveGps.onclick = () => { unlockAudio(); toggleGps(); };
   btnDriveBeep.onclick = () => {
     unlockAudio();

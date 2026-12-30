@@ -69,10 +69,13 @@
         <div id="driveBar" aria-live="polite">
           <b id="dbMode">Night Fog</b>
           <span class="db-sep" aria-hidden="true">&bull;</span>
-          <span>Visibility <b id="dbVis">Good</b></span>
+          <span>Vis <b id="dbVis">Good</b></span>
           <span class="db-sep" aria-hidden="true">&bull;</span>
-          <span id="dbSpeedWrap"><b id="dbSpeed">Speed --</b></span>
+          <span id="dbSpeedWrap"><b id="dbSpeed">-- km/h</b></span>
         </div>
+
+        <!-- Subtle Drive-mode exit button (top-left corner) -->
+        <button type="button" id="btnDriveExit" class="dc-exit" aria-label="Exit driving view" title="Return to home screen" hidden>&larr;</button>
 
         <!-- Warning Strip: Appears ONLY when needed (VEHICLE AHEAD / SLOW DOWN + beep) -->
         <div id="alertStrip" class="alert-danger" role="alert" aria-live="assertive" hidden>
@@ -283,6 +286,7 @@
           <button type="button" class="qc-btn" data-cmp="0">Enhanced (0%)</button>
           <button type="button" class="qc-btn" data-cmp="50">Split (50%)</button>
           <button type="button" class="qc-btn" data-cmp="100">Original (100%)</button>
+          <button type="button" class="qc-btn" id="btnAiQuality" aria-pressed="false" title="Switch AI model between Fast (lite) and Accurate (full MobileNet v2)">AI: Fast</button>
           <label class="qc-check"><input type="checkbox" id="snapSideBySide" checked> Save Snapshot Side-by-Side</label>
         </div>
       </div>
