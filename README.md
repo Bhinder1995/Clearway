@@ -1,56 +1,49 @@
-# ClearWay Pro — Fog Dehaze & Night Anti-Glare Web App
+# ClearWay v3 — Fog & Night Driving Vision
 
-A **100% on-device WebGL** visibility companion for foggy days, night driving, and winter night fog — running privately inside your browser with zero cloud uploads.
+A **100% on-device WebGL & PWA** visibility companion for foggy days, night glare, and winter night fog — running privately inside your browser with zero cloud uploads.
 
-> **Safety Notice:** ClearWay is designed for **parked testing, passengers, or securely mounted hands-free use only**. Never hold, adjust, or watch a phone screen while driving or riding. Digital processing cannot see through opaque fog and has slight camera latency. Always prioritize looking directly at the road.
+> **Safety Notice:** ClearWay is designed for **parked testing, passengers, or securely mounted hands-free use only**. Never hold, adjust, or watch a phone screen while driving or riding. Software cannot see through opaque fog and has slight camera latency. Always prioritize looking directly at the road and enable Do Not Disturb before driving.
 
-## Key Features
+## What's New in v3
 
-- **Dual-Stage Vision Pipeline (`shaders.js`, `engine.js`)**
-  - **Auto** mode smoothly blends between **Fog**, **Night**, and **Winter Night Fog** (simultaneous DCP dehazing + shadow lift + backscatter cut + glare suppression).
-  - Edge-preserving bilateral denoise + coring micro-contrast sharpening keep lane markings, signs, and distant silhouettes crisp.
-  - Adaptive anti-glare limiter with **fast attack / smooth release** suppresses oncoming white/blue headlight bloom while **protecting red brake/taillights**.
-  - Night CLAHE ignores blown headlight cores so passing beams do not pump surrounding road brightness.
-- **Full-Screen Driving Mode (`index.html`, `styles.css`, `app.js`)**
-  - One slim top bar: `Dense Fog • Visibility ~40m • 38 km/h` (optical contrast estimate + optional on-device GPS speed).
-  - Unobstructed `100dvh` full-screen road view with one big bottom-right thumb button cycling **`AUTO` → `DAY` → `NIGHT`**.
-  - Adaptive resolution scaling (`1280 → 960 → 720 → 640px`) and `<15 fps` real-road frame-lag alert.
-  - Red warning strip + Web Audio beep for **`SLOW DOWN`** (GPS speed vs. visibility) and **`VEHICLE AHEAD`**.
-- **Separate Test / Demo Mode**
-  - Built-in animated **Foggy Highway**, **Night Glare**, and **Winter Night Fog** demos.
-  - Draggable 50/50 compare wipe, Sobel **Edges** overlay, **Mirror** windshield flip, **Snapshot** PNG export, **Cyan / Amber / Red Night-Safe** HUD themes, and compact live `fps (min) · px` readout.
-  - Upload local dashcam videos or photos with full playback scrubbing.
-- **Optional On-Device AI Hazard Detection (`detector.js`)**
-  - Lazy-loads TensorFlow.js + COCO-SSD (`lite_mobilenet_v2`) when toggled (`AI`) and runs asynchronously on a `320×180` copy of the ClearWay-enhanced canvas.
-  - Flags road-corridor hazards: **`ANIMAL ON ROAD`**, **`PERSON AHEAD`**, **`BIKE AHEAD`**, **`TRUCK AHEAD`**, **`BUS AHEAD`**, and **`VEHICLE AHEAD`**.
-  - Falls back cleanly to the offline optical dual-taillight detector if no internet is available.
-- **Driving Safety Guidelines Footer**
-  - Covers foggy-day rules, night driving rules, winter night fog tips, safe app usage/limits, keyboard shortcuts, and 100% on-device privacy.
+- **Calm Automotive Design System**: Replaced neon sci-fi styling with matte **Slate Ice / Warm Amber / Cockpit Red** themes, `Space Grotesk` + `Inter` typography, inline SVG icons, and `env(safe-area-inset-*)` phone ergonomics.
+- **Uncluttered Above-the-Fold Landing Screen**: Clean headline, primary camera CTA, drag-and-drop video/photo upload, and 3 visual demo thumbnail cards.
+- **Full-Screen Driving Cockpit (`Drive` Mode)**:
+  - Exact-centered single slim top telemetry pill (`Mode · Visibility · Speed`).
+  - Subtle **horizon aiming guide** on first camera launch and **press-and-hold Raw Peek** to compare unprocessed video.
+  - Optional **Voice → Beep → Mute** hazard alerts (Web Speech API + Web Audio chime).
+  - Single clean bottom row (`AI`, `GPS`, `Audio`, `Studio` | `AUTO / DAY / NIGHT`).
+  - Optional **Auto Night-Safe UI** that switches chrome to Red after dark.
+- **Studio Workspace (`Studio` Mode)**:
+  - Hairline status ribbon placed *above* the video — zero occlusion.
+  - Tabbed bottom console: **`Modes` | `Tune` | `AI Alerts` | `Tools`**.
+  - Realistic upgraded animated demos (**Foggy Highway**, **Night Glare**, **Winter Night Fog**) with magnetic-snap draggable wipe (`0 / 50 / 100`).
+  - Copyable **Diagnostic / Benchmark Report** (GPU, resolution, FPS, min FPS, AI backend & latency).
+- **Enhanced Non-Blocking AI (`detector.js`)**:
+  - Prefers **TF.js WASM backend** (runs off the GPU context so live video never stalls).
+  - Aspect-preserving `320×320` road-horizon crop, fog/night contrast pre-boost, aspect-ratio sanity checks, NMS dedup, IoU tracking, **`NEAR / MID / FAR`** badges, sensitivity slider, and class toggles.
+- **Offline PWA (`sw.js`)**:
+  - Caches app shell for offline highway launch and caches TF.js / WASM / COCO-SSD model assets after first online load.
 
-## Project Structure
+## Files
 
-- `index.html` — Semantic cockpit shell, Drive/Test modes, and Driving Guidelines footer
-- `styles.css` — Responsive layouts and Cyan / Amber / Red Night-Safe themes
-- `shaders.js` — WebGL GLSL ES 1.00 dual-stage dehaze/night/anti-glare shader
-- `engine.js` — Zero-allocation DCP, Guided Filter, CLAHE, visibility/speed checks, optical taillight detector, and 3 synthetic demo scenes
-- `detector.js` — Optional lazy-loaded on-device AI hazard detector (COCO-SSD Lite)
-- `app.js` — Camera lifecycle, adaptive resolution, GPS speed, Web Audio beep, compare wipe, snapshots, and shortcuts
-- `manifest.json` — Installable PWA manifest with inline SVG icons
+- `index.html` — Inline SVG sprite, Drive/Studio shell, visual Safety Field Manual footer
+- `styles.css` — Matte automotive design system & responsive portrait/landscape layouts
+- `shaders.js` — Dual-stage GLSL ES 1.00 dehaze / night / taillight-safe anti-glare shader
+- `renderer.js` — Dedicated WebGL lifecycle, `RGBA` `texSubImage2D` uploads, context recovery
+- `engine.js` — Zero-allocation DCP, Guided Filter, CLAHE, visibility/speed checks, upgraded demos
+- `detector.js` — Non-blocking WASM-preferred AI hazard detector + IoU tracker
+- `app.js` — App controller (camera, GPS, Voice/Beep, hold-to-peek, snapshots, diagnostics, PWA)
+- `sw.js` — Offline Service Worker (app shell + cached AI model)
+- `manifest.json` — Installable PWA manifest
 - `clearway.html` — Original prototype kept as backup
 
 ## Running Locally
 
-Open `index.html` directly to test the built-in animated demos or uploaded media.
-
-For **live camera access** and **on-device GPS speed**, serve over `localhost` or `https://`:
+Open via a local HTTPS or localhost server (required for camera, GPS, and Service Worker):
 
 ```bash
 npx serve .
 # or
 python -m http.server 8080
 ```
-
-## Field-Test Notes
-
-- Always benchmark on **live camera video** (target `20+ fps`, minimum `15 fps`) on your actual phone before trusting it as a passenger aid.
-- Camera/AI alerts are **assistance cues only** — never radar, LiDAR, or automatic braking.

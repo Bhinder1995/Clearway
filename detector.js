@@ -1,14 +1,10 @@
 /**
  * ClearWay On-Device AI Hazard Detector (Non-Blocking & Accuracy-Tuned)
  * - 100% on-device: zero video frames leave the browser.
- * - Avoids stalling the live camera WebGL pipeline by:
- *   1) Preferring TF.js WASM backend (runs off the GPU context!) with safe WebGL fallback.
- *   2) Reading directly from the source video/image via a 2D road-band crop
- *      (zero WebGL canvas readback deadlocks!).
- *   3) Aspect-preserving 320x320 square input matching MobileNet-SSD native shape.
- *   4) Timeout watchdogs, proper script-load promise caching, and adaptive cadence.
- * - Accuracy upgrades: fog/night contrast pre-boost, non-max suppression dedup,
- *   road-corridor filtering, and IoU-smoothed temporal tracking.
+ * - Prefers TF.js WASM backend (runs OFF the camera's WebGL GPU context!) with safe WebGL fallback.
+ * - Reads directly from the source video/image via a 320x320 aspect-preserving road-horizon crop.
+ * - Staged loading progress callback, NEAR/MID/FAR distance zone tags, aspect-ratio sanity checks,
+ *   class toggles, adjustable sensitivity, NMS overlap dedup, and IoU track smoothing.
  */
 (function () {
   const TF_VER = '4.20.0';
@@ -29,19 +25,19 @@
 
   function classifyHazard(cls) {
     if (ANIMAL_CLASSES.has(cls)) {
-      return { group: 'animal', alert: 'ANIMAL ON ROAD', label: cls.toUpperCase(), priority: 4, color: '#ff4d4d' };
+      return { group: 'animal', alert: 'ANIMAL ON ROAD', label: cls.toUpperCase(), priority: 4, color: '#f0524c' };
     }
     if (PERSON_CLASSES.has(cls)) {
-      return { group: 'person', alert: 'PERSON AHEAD', label: 'PERSON', priority: 4, color: '#ff4d4d' };
+      return { group: 'person', alert: 'PERSON AHEAD', label: 'PERSON', priority: 4, color: '#f0524c' };
     }
     if (BIKE_CLASSES.has(cls)) {
-      return { group: 'bike', alert: 'BIKE AHEAD', label: cls === 'motorcycle' ? 'BIKE' : 'CYCLE', priority: 3, color: '#ff9f2e' };
+      return { group: 'bike', alert: 'BIKE AHEAD', label: cls === 'motorcycle' ? 'BIKE' : 'CYCLE', priority: 3, color: '#ffb454' };
     }
     if (HEAVY_CLASSES.has(cls)) {
-      return { group: 'heavy', alert: cls === 'bus' ? 'BUS AHEAD' : 'TRUCK AHEAD', label: cls.toUpperCase(), priority: 2, color: '#ff6b3d' };
+      return { group: 'vehicle', alert: cls === 'bus' ? 'BUS AHEAD' : 'TRUCK AHEAD', label: cls.toUpperCase(), priority: 2, color: '#ff8a50' };
     }
     if (CAR_CLASSES.has(cls)) {
-      return { group: 'car', alert: 'VEHICLE AHEAD', label: 'CAR', priority: 1, color: '#ffb23e' };
+      return { group: 'vehicle', alert: 'VEHICLE AHEAD', label: 'CAR', priority: 1, color: '#4dd0e1' };
     }
     return null;
   }
@@ -109,11 +105,26 @@
     return union > 0 ? inter / union : 0;
   }
 
+  function computeDistanceZone(bottom, area) {
+    if (bottom >= 0.78 || area >= 0.14) return 'NEAR';
+    if (bottom >= 0.60 || area >= 0.05) return 'MID';
+    return 'FAR';
+  }
+
   class ClearWayDetector {
     constructor() {
       this.status = 'off'; // 'off' | 'loading' | 'ready' | 'offline'
+      this.stage = '';
       this.backend = 'none';
       this.quality = 'fast'; // 'fast' (lite_mobilenet_v2) | 'accurate' (mobilenet_v2)
+      this.sensitivity = 0.55; // 0..1 (higher = catches fainter hazards, slightly more alerts)
+      this.enabledGroups = {
+        animal: true,
+        person: true,
+        bike: true,
+        vehicle: true
+      };
+
       this.model = null;
       this.loadedQuality = null;
       this.enabled = false;
@@ -125,7 +136,6 @@
       this.lastError = '';
       this.onStatusChange = null;
 
-      // 320x320 square matches MobileNet-SSD's native 300x300 input aspect ratio!
       this.workSize = 320;
       this.workCanvas = document.createElement('canvas');
       this.workCanvas.width = this.workSize;
@@ -133,19 +143,30 @@
       this.workCtx = this.workCanvas.getContext('2d', { willReadFrequently: false });
       this.supportsFilter = 'filter' in this.workCtx;
 
-      // Last crop mapping so bboxNorm translates back to exact full-frame coordinates
       this._crop = { sx: 0, sy: 0, sw: 1, sh: 1, dx: 0, dy: 0, dw: 320, dh: 320, srcW: 1, srcH: 1 };
 
-      this.detections = []; // Smoothed active tracked road hazards
+      this.detections = [];
       this.tracks = [];
       this.topHazard = null;
       this._boxSig = '';
       this._loadPromise = null;
     }
 
-    _notify() {
+    _notify(stage = this.stage) {
+      this.stage = stage;
       if (typeof this.onStatusChange === 'function') {
-        this.onStatusChange(this.status, this.backend);
+        this.onStatusChange(this.status, this.backend, this.stage);
+      }
+    }
+
+    setSensitivity(val01) {
+      this.sensitivity = Math.max(0.1, Math.min(0.95, Number(val01) || 0.55));
+    }
+
+    setGroupEnabled(group, enabled) {
+      if (group in this.enabledGroups) {
+        this.enabledGroups[group] = !!enabled;
+        this._boxSig = '';
       }
     }
 
@@ -171,8 +192,8 @@
       if (!tf) throw new Error('TensorFlow.js missing');
       if (typeof tf.enableProdMode === 'function') tf.enableProdMode();
 
-      // Prefer WASM backend so AI runs OFF the camera's WebGL GPU context (zero stalls/freezes!)
       try {
+        this._notify('Loading WASM runtime…');
         await loadScript(WASM_URL, 12000);
         if (tf.wasm && typeof tf.wasm.setWasmPaths === 'function') {
           tf.wasm.setWasmPaths(WASM_DIR);
@@ -191,8 +212,8 @@
         // Fallback to tuned WebGL backend
       }
 
-      // Safe WebGL fallback: pack ops + yield + avoid unbounded texture growth
       try {
+        this._notify('Initializing GPU fallback…');
         if (tf.env) {
           tf.env().set('WEBGL_PACK', true);
           tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', 0);
@@ -211,7 +232,7 @@
     async enable() {
       if (this.status === 'ready' && this.loadedQuality === this.quality) {
         this.enabled = true;
-        this._notify();
+        this._notify('Ready');
         return true;
       }
       if (this.status === 'loading' && this._loadPromise) {
@@ -222,21 +243,24 @@
       this.enabled = true;
       this.status = 'loading';
       this.lastError = '';
-      this._notify();
+      this._notify('Loading AI engine…');
 
       this._loadPromise = (async () => {
         try {
           if (!window.tf) await loadScript(TF_URL);
-          await sleep(20); // Yield to compositor so live camera stays smooth
+          await sleep(20);
           await this._initBackend();
+
+          this._notify('Loading detector library…');
           if (!window.cocoSsd) await loadScript(COCO_URL);
           await sleep(20);
 
           const baseModel = this.quality === 'accurate' ? 'mobilenet_v2' : 'lite_mobilenet_v2';
+          this._notify(this.quality === 'accurate' ? 'Downloading HD model…' : 'Downloading fast model…');
           this.model = await window.cocoSsd.load({ base: baseModel });
           this.loadedQuality = this.quality;
 
-          // Non-blocking warmup with one tiny blank pass so first real frame doesn't stall
+          this._notify('Warming up…');
           await sleep(25);
           this.workCtx.fillStyle = '#000';
           this.workCtx.fillRect(0, 0, this.workSize, this.workSize);
@@ -244,13 +268,13 @@
 
           this.status = 'ready';
           this.intervalMs = this.backend === 'cpu' ? 1400 : 650;
-          this._notify();
+          this._notify('Ready');
           return this.enabled;
         } catch (err) {
           this.status = 'offline';
           this.enabled = false;
           this.lastError = err && err.message ? err.message : 'Model unavailable offline';
-          this._notify();
+          this._notify('Offline');
           return false;
         } finally {
           this._loadPromise = null;
@@ -267,13 +291,9 @@
       this.tracks = [];
       this.topHazard = null;
       this._boxSig = '';
-      this._notify();
+      this._notify('Off');
     }
 
-    /**
-     * Prepare aspect-preserving 320x320 road-horizon input with light contrast boost
-     * for foggy/night visibility without reading back the live WebGL canvas.
-     */
     _prepareInput(src, opts) {
       const srcW = src.videoWidth || src.naturalWidth || src.width;
       const srcH = src.videoHeight || src.naturalHeight || src.height;
@@ -287,25 +307,12 @@
       let dx = 0, dy = 0, dw = size, dh = size;
 
       if (aspect < 0.95) {
-        // Portrait phone video: crop squarely around the road horizon band
-        // (skips empty top sky & dashboard hood, DOUBLES resolution on vehicles/animals!)
         sw = srcW;
         sh = Math.min(srcH, srcW);
         sy = Math.max(0, Math.min(srcH - sh, Math.round(srcH * 0.24)));
-        sx = 0;
-        dx = 0;
-        dy = 0;
-        dw = size;
-        dh = size;
       } else {
-        // Landscape video: preserve full width (letterbox vertically into square)
-        sx = 0;
-        sy = 0;
-        sw = srcW;
-        sh = srcH;
         dw = size;
         dh = Math.max(1, Math.round(size / aspect));
-        dx = 0;
         dy = Math.round((size - dh) * 0.5);
       }
 
@@ -331,15 +338,11 @@
       return true;
     }
 
-    /**
-     * Map a bbox from workCanvas pixels back into normalized full-frame [0..1] coords.
-     */
     _mapBoxToFullFrame(bbox, crop) {
       const [bx, by, bw, bh] = bbox;
       if (!crop || crop.dw <= 0 || crop.dh <= 0 || crop.srcW <= 0 || crop.srcH <= 0) {
         return [bx / this.workSize, by / this.workSize, bw / this.workSize, bh / this.workSize];
       }
-      // Remove letterbox offset, convert to source crop pixels, then add crop origin
       const rx1 = Math.max(0, Math.min(crop.dw, bx - crop.dx)) / crop.dw;
       const ry1 = Math.max(0, Math.min(crop.dh, by - crop.dy)) / crop.dh;
       const rx2 = Math.max(0, Math.min(crop.dw, bx + bw - crop.dx)) / crop.dw;
@@ -352,24 +355,23 @@
       return [fx1, fy1, Math.max(0, fx2 - fx1), Math.max(0, fy2 - fy1)];
     }
 
-    /**
-     * Filter raw COCO-SSD predictions to genuine road-path hazards with NMS dedup.
-     * Pure helper (also directly testable in Node!).
-     */
     filterPredictions(preds, imgW, imgH, crop = null) {
       const candidates = [];
+      // Sensitivity 0.1..0.95 shifts threshold smoothly (+/- ~0.16)
+      const shift = (0.55 - this.sensitivity) * 0.34;
+
       for (let i = 0; i < preds.length; i++) {
         const p = preds[i];
         const info = classifyHazard(p.class);
         if (!info) continue;
+        if (!this.enabledGroups[info.group]) continue;
 
-        // Slightly lower threshold for animals & people to spot faint foggy silhouettes earlier
-        const minScore =
-          info.group === 'animal' || info.group === 'person'
-            ? 0.34
-            : info.group === 'bike'
-              ? 0.38
-              : 0.40;
+        const baseMin = info.group === 'animal' || info.group === 'person'
+          ? 0.34
+          : info.group === 'bike'
+            ? 0.38
+            : 0.40;
+        const minScore = Math.max(0.22, Math.min(0.75, baseMin + shift));
         if (p.score < minScore) continue;
 
         const norm = crop
@@ -378,21 +380,23 @@
 
         const [nx, ny, nw, nh] = norm;
         if (nw <= 0.02 || nh <= 0.04) continue;
+        const area = nw * nh;
+        if (area > 0.78) continue;
+
+        // Aspect-ratio sanity checks (reduces false pole="person" or shadow="car")
+        const ratio = nw / Math.max(0.001, nh);
+        if (info.group === 'person' && (ratio > 1.35 || ratio < 0.16)) continue;
+        if (info.group === 'vehicle' && (ratio > 4.2 || ratio < 0.35)) continue;
+
         const cx = nx + nw * 0.5;
         const bottom = ny + nh;
-
-        // Keep objects inside the forward driving corridor (ignore distant sky/far sidewalk)
         const inCorridor = cx >= 0.12 && cx <= 0.88;
         const onRoadPlane = bottom >= 0.35 && nh >= 0.07;
         if (!inCorridor || !onRoadPlane) continue;
-
-        // Ignore bogus full-frame boxes
-        if (nw * nh > 0.78) continue;
-
-        // Avoid distant birds flying high in sky
         if (p.class === 'bird' && bottom < 0.62) continue;
 
-        const urgency = info.priority * 1.2 + bottom * 1.8 + Math.min(1.5, nw * nh * 5.0);
+        const zone = computeDistanceZone(bottom, area);
+        const urgency = info.priority * 1.2 + bottom * 1.8 + Math.min(1.5, area * 5.0);
         candidates.push({
           cls: p.class,
           group: info.group,
@@ -401,13 +405,13 @@
           priority: info.priority,
           color: info.color,
           score: p.score,
+          zone,
           urgency,
           bboxNorm: norm,
-          isUrgent: bottom > 0.70 || nw * nh > 0.12 || info.group === 'animal' || info.group === 'person'
+          isUrgent: zone === 'NEAR' || info.group === 'animal' || info.group === 'person'
         });
       }
 
-      // Sort by score & priority then deduplicate overlapping boxes (e.g. truck labeled as car + truck)
       candidates.sort((a, b) => (b.priority * 0.25 + b.score) - (a.priority * 0.25 + a.score));
       const kept = [];
       for (let i = 0; i < candidates.length; i++) {
@@ -426,9 +430,6 @@
       return kept.slice(0, 5);
     }
 
-    /**
-     * Smooth & persist tracks across frames with IoU matching so boxes never blink or jitter.
-     */
     _updateTracks(hazards) {
       const nextTracks = [];
       const usedTrackIdx = new Set();
@@ -439,8 +440,7 @@
         let bestIoU = 0.25;
         for (let j = 0; j < this.tracks.length; j++) {
           if (usedTrackIdx.has(j)) continue;
-          const t = this.tracks[j];
-          const iou = boxIoU(h.bboxNorm, t.bboxNorm);
+          const iou = boxIoU(h.bboxNorm, this.tracks[j].bboxNorm);
           if (iou > bestIoU) {
             bestIoU = iou;
             bestIdx = j;
@@ -450,7 +450,6 @@
         if (bestIdx >= 0) {
           usedTrackIdx.add(bestIdx);
           const prev = this.tracks[bestIdx];
-          // Smooth EMA bbox interpolation stops jitter on moving cars/animals
           const a = 0.58;
           const smBox = [
             prev.bboxNorm[0] + (h.bboxNorm[0] - prev.bboxNorm[0]) * a,
@@ -468,7 +467,6 @@
         }
       }
 
-      // Keep briefly lost confirmed tracks alive for 1 missed tick so boxes don't blink off
       for (let j = 0; j < this.tracks.length; j++) {
         if (usedTrackIdx.has(j)) continue;
         const t = this.tracks[j];
@@ -483,13 +481,8 @@
       this.topHazard = this.detections.length > 0 ? this.detections[0] : null;
     }
 
-    /**
-     * Trigger non-blocking async detection on the raw source element (never stalls WebGL!).
-     */
     tick(sourceEl, now, opts = null) {
       if (!this.enabled || this.status !== 'ready' || !this.model) return;
-
-      // Safety watchdog: if inference ever stalls > 6s on a struggling phone, unlock & back off
       if (this.busy) {
         if (now - this.busySince > 6000) {
           this.busy = false;
@@ -497,7 +490,6 @@
         }
         return;
       }
-
       if (now - this.lastRunAt < this.intervalMs) return;
       if (!this._prepareInput(sourceEl, opts)) return;
 
@@ -507,18 +499,15 @@
       const cropSnapshot = this._crop;
       const t0 = performance.now();
 
-      this.model.detect(this.workCanvas, 10, 0.30)
+      this.model.detect(this.workCanvas, 10, 0.28)
         .then((preds) => {
           if (!this.enabled) return;
           const filtered = this.filterPredictions(preds, this.workSize, this.workSize, cropSnapshot);
           this._updateTracks(filtered);
         })
-        .catch(() => {
-          // Keep live video running cleanly
-        })
+        .catch(() => {})
         .finally(() => {
           this.lastInferMs = performance.now() - t0;
-          // Adaptive throttle keeps UI & camera silky smooth on mid/low phones
           if (this.lastInferMs > 550) this.intervalMs = 1600;
           else if (this.lastInferMs > 320) this.intervalMs = 1100;
           else if (this.lastInferMs > 160) this.intervalMs = 760;
@@ -527,9 +516,6 @@
         });
     }
 
-    /**
-     * Draw sleek corner-bracket bounding boxes (doesn't clutter the road inside the box).
-     */
     drawBoxes(overlayCanvas, mirror = false) {
       if (!overlayCanvas) return;
       const w = overlayCanvas.width;
@@ -537,7 +523,7 @@
       const sig = this.enabled
         ? `${w}x${h}:${mirror}:` +
           this.detections
-            .map((x) => x.bboxNorm.map((v) => Math.round(v * 400)).join(',') + x.label + Math.round(x.score * 50))
+            .map((x) => x.bboxNorm.map((v) => Math.round(v * 400)).join(',') + x.label + x.zone + Math.round(x.score * 50))
             .join('|')
         : 'off';
       if (sig === this._boxSig) return;
@@ -547,9 +533,9 @@
       ctx.clearRect(0, 0, w, h);
       if (!this.enabled || this.detections.length === 0) return;
 
-      const lw = Math.max(2, Math.round(w / 300));
-      const fontSize = Math.max(12, Math.round(w / 44));
-      ctx.font = `700 ${fontSize}px "Chakra Petch", system-ui, sans-serif`;
+      const lw = Math.max(2, Math.round(w / 320));
+      const fontSize = Math.max(12, Math.round(w / 50));
+      ctx.font = `600 ${fontSize}px "Space Grotesk", "Inter", system-ui, sans-serif`;
 
       for (let i = 0; i < this.detections.length; i++) {
         const d = this.detections[i];
@@ -560,35 +546,32 @@
         const y = ny * h;
         const bw = nw * w;
         const bh = nh * h;
-        const cLen = Math.min(18, bw * 0.24, bh * 0.24);
+        const cLen = Math.min(20, bw * 0.24, bh * 0.24);
 
-        // Subtle translucent border + crisp glowing corner brackets
         ctx.lineWidth = 1;
-        ctx.strokeStyle = d.color + '88';
+        ctx.strokeStyle = d.color + '55';
         ctx.strokeRect(x, y, bw, bh);
 
         ctx.lineWidth = lw;
         ctx.strokeStyle = d.color;
         ctx.beginPath();
-        // Top-left
         ctx.moveTo(x, y + cLen); ctx.lineTo(x, y); ctx.lineTo(x + cLen, y);
-        // Top-right
         ctx.moveTo(x + bw - cLen, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + cLen);
-        // Bottom-left
         ctx.moveTo(x, y + bh - cLen); ctx.lineTo(x, y + bh); ctx.lineTo(x + cLen, y + bh);
-        // Bottom-right
         ctx.moveTo(x + bw - cLen, y + bh); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x + bw, y + bh - cLen);
         ctx.stroke();
 
-        const text = `${d.label} ${Math.round(d.score * 100)}%`;
-        const tw = ctx.measureText(text).width + 12;
-        const th = Math.max(20, fontSize + 7);
-        const ty = y > th + 3 ? y - th - 1 : y + 2;
+        const tag = `${d.label} · ${d.zone}`;
+        const tw = ctx.measureText(tag).width + 14;
+        const th = Math.max(20, fontSize + 8);
+        const ty = y > th + 4 ? y - th - 2 : y + 3;
 
-        ctx.fillStyle = d.color;
+        ctx.fillStyle = 'rgba(7, 11, 16, 0.88)';
         ctx.fillRect(x, ty, tw, th);
-        ctx.fillStyle = '#070b10';
-        ctx.fillText(text, x + 6, ty + th - 6);
+        ctx.fillStyle = d.color;
+        ctx.fillRect(x, ty, 3, th);
+        ctx.fillStyle = '#f2f6fb';
+        ctx.fillText(tag, x + 8, ty + th - 6);
       }
     }
   }

@@ -552,169 +552,255 @@
       const ctx = this.ctx;
       const w = this.canvas.width;
       const h = this.canvas.height;
-      const hy = h * 0.48; // Horizon
-      const vx = w * 0.5 + Math.sin(this.t * 0.45) * 22;
+      const hy = h * 0.47;
+      const vx = w * 0.5 + Math.sin(this.t * 0.35) * 18;
 
-      // Dense overcast misty sky
-      const sky = ctx.createLinearGradient(0, 0, 0, hy);
-      sky.addColorStop(0, '#a8b7c2');
-      sky.addColorStop(0.55, '#cad4db');
-      sky.addColorStop(1, '#dfe5e8');
+      // Soft multi-stop dawn fog sky
+      const sky = ctx.createLinearGradient(0, 0, 0, hy + 20);
+      sky.addColorStop(0, '#7e93a6');
+      sky.addColorStop(0.45, '#b2c2ce');
+      sky.addColorStop(0.82, '#d5dfe6');
+      sky.addColorStop(1, '#e1e7eb');
       ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, hy + 2);
+      ctx.fillRect(0, 0, w, hy + 20);
 
-      // Faint sun disc diffused behind fog
-      const sun = ctx.createRadialGradient(vx - 110, hy * 0.48, 8, vx - 110, hy * 0.48, 170);
-      sun.addColorStop(0, 'rgba(255,252,240,0.55)');
+      // Diffused low morning sun glow
+      const sun = ctx.createRadialGradient(vx - 150, hy * 0.54, 10, vx - 150, hy * 0.54, 240);
+      sun.addColorStop(0, 'rgba(255,248,232,0.72)');
+      sun.addColorStop(0.4, 'rgba(242,238,228,0.28)');
       sun.addColorStop(1, 'rgba(220,228,233,0)');
       ctx.fillStyle = sun;
-      ctx.fillRect(0, 0, w, hy);
+      ctx.fillRect(0, 0, w, hy + 20);
 
-      // Distant muted hills
-      ctx.fillStyle = '#aeb9c1';
+      // Layered distant ridges (atmospheric perspective)
+      ctx.fillStyle = '#aebdc7';
       ctx.beginPath();
-      ctx.moveTo(0, hy);
-      for (let x = 0; x <= w; x += 60) {
-        ctx.lineTo(x, hy - 22 - Math.sin(x * 0.008 + 0.5) * 26 - Math.cos(x * 0.019) * 14);
+      ctx.moveTo(0, hy + 2);
+      for (let x = 0; x <= w; x += 40) {
+        ctx.lineTo(x, hy - 26 - Math.sin(x * 0.006 + 0.4) * 28 - Math.cos(x * 0.015) * 12);
       }
-      ctx.lineTo(w, hy);
+      ctx.lineTo(w, hy + 2);
       ctx.closePath();
       ctx.fill();
 
-      // Misty ground fields
-      const ground = ctx.createLinearGradient(0, hy, 0, h);
-      ground.addColorStop(0, '#c6cfd4');
-      ground.addColorStop(0.25, '#8c969b');
-      ground.addColorStop(1, '#586366');
-      ctx.fillStyle = ground;
+      ctx.fillStyle = '#92a4ad';
+      ctx.beginPath();
+      ctx.moveTo(0, hy + 2);
+      for (let x = 0; x <= w; x += 36) {
+        ctx.lineTo(x, hy - 12 - Math.sin(x * 0.011 + 2.1) * 14 - Math.cos(x * 0.025) * 7);
+      }
+      ctx.lineTo(w, hy + 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Misty fields flanking highway
+      const fields = ctx.createLinearGradient(0, hy, 0, h);
+      fields.addColorStop(0, '#c8d2d8');
+      fields.addColorStop(0.18, '#8d9ba0');
+      fields.addColorStop(0.55, '#596763');
+      fields.addColorStop(1, '#39463e');
+      ctx.fillStyle = fields;
       ctx.fillRect(0, hy, w, h - hy);
 
-      // Asphalt highway trapezoid
-      const roadGrad = ctx.createLinearGradient(0, hy, 0, h);
-      roadGrad.addColorStop(0, '#b5bfc4');
-      roadGrad.addColorStop(0.28, '#6f777c');
-      roadGrad.addColorStop(1, '#32393e');
-      ctx.fillStyle = roadGrad;
+      // Gravel shoulders + main asphalt highway
+      ctx.fillStyle = '#6f777a';
+      ctx.beginPath();
+      ctx.moveTo(vx - 38, hy);
+      ctx.lineTo(vx + 38, hy);
+      ctx.lineTo(w * 1.06, h);
+      ctx.lineTo(-w * 0.06, h);
+      ctx.closePath();
+      ctx.fill();
+
+      const road = ctx.createLinearGradient(0, hy, 0, h);
+      road.addColorStop(0, '#b9c3c8');
+      road.addColorStop(0.22, '#6f787e');
+      road.addColorStop(0.65, '#3b4248');
+      road.addColorStop(1, '#252b30');
+      ctx.fillStyle = road;
       ctx.beginPath();
       ctx.moveTo(vx - 26, hy);
       ctx.lineTo(vx + 26, hy);
-      ctx.lineTo(w * 0.96, h);
-      ctx.lineTo(w * 0.04, h);
+      ctx.lineTo(w * 0.94, h);
+      ctx.lineTo(w * 0.06, h);
       ctx.closePath();
       ctx.fill();
 
-      // Edge lines
-      ctx.strokeStyle = 'rgba(235,239,240,0.65)';
+      // Subtle asphalt sheen along lane center
+      const sheen = ctx.createLinearGradient(0, hy, 0, h);
+      sheen.addColorStop(0, 'rgba(220,230,236,0.22)');
+      sheen.addColorStop(0.5, 'rgba(180,192,200,0.06)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sheen;
+      ctx.beginPath();
+      ctx.moveTo(vx - 16, hy);
+      ctx.lineTo(vx + 16, hy);
+      ctx.lineTo(w * 0.72, h);
+      ctx.lineTo(w * 0.28, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crisp outer lane markings
+      ctx.strokeStyle = 'rgba(242,245,246,0.78)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(vx - 24, hy + 4);
-      ctx.lineTo(w * 0.08, h);
-      ctx.moveTo(vx + 24, hy + 4);
-      ctx.lineTo(w * 0.92, h);
+      ctx.moveTo(vx - 23, hy + 2);
+      ctx.lineTo(w * 0.10, h);
+      ctx.moveTo(vx + 23, hy + 2);
+      ctx.lineTo(w * 0.90, h);
       ctx.stroke();
 
-      // Animated dashed center line
-      ctx.strokeStyle = 'rgba(245,212,110,0.82)';
-      const count = 11;
-      const phase = (this.t * 2.2) % 1;
+      // Steel guardrail lines & receding posts
+      ctx.strokeStyle = 'rgba(175,186,194,0.65)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(vx - 38, hy + 2);
+      ctx.lineTo(-w * 0.02, h * 0.86);
+      ctx.moveTo(vx + 38, hy + 2);
+      ctx.lineTo(w * 1.02, h * 0.86);
+      ctx.stroke();
+
+      // Animated dashed yellow highway dividers + cat's-eye studs
+      const count = 12;
+      const phase = (this.t * 2.1) % 1;
       for (let i = 0; i < count; i++) {
         const z0 = (i + phase) / count;
-        const z1 = (i + phase + 0.45) / count;
+        const z1 = (i + phase + 0.44) / count;
         const p0 = z0 * z0;
         const p1 = z1 * z1;
         const y0 = hy + (h - hy) * p0;
         const y1 = hy + (h - hy) * p1;
-        ctx.lineWidth = 1.5 + p0 * 9;
+        ctx.strokeStyle = `rgba(244, 206, 86, ${0.35 + p0 * 0.58})`;
+        ctx.lineWidth = 1.4 + p0 * 8;
         ctx.beginPath();
-        ctx.moveTo(vx + (w * 0.5 - vx) * (1 - p0) * 0.1, y0);
-        ctx.lineTo(vx + (w * 0.5 - vx) * (1 - p1) * 0.1, y1);
+        ctx.moveTo(vx, y0);
+        ctx.lineTo(vx, y1);
         ctx.stroke();
+
+        // Reflective cat's-eye studs on edge lines
+        const sxSpread = 23 + p0 * (w * 0.40);
+        const studR = 1 + p0 * 3;
+        ctx.fillStyle = `rgba(255, 198, 92, ${0.4 + p0 * 0.6})`;
+        ctx.beginPath();
+        ctx.arc(vx - sxSpread, y0, studR, 0, Math.PI * 2);
+        ctx.arc(vx + sxSpread, y0, studR, 0, Math.PI * 2);
+        ctx.fill();
       }
 
-      // Roadside marker posts & muted trees rushing past
-      const postCount = 9;
-      const pPhase = (this.t * 1.45) % 1;
-      for (let i = 0; i < postCount; i++) {
-        const z = (i + pPhase) / postCount;
+      // Layered roadside pine silhouettes & utility poles
+      const pCount = 10;
+      const pPhase = (this.t * 1.35) % 1;
+      for (let i = 0; i < pCount; i++) {
+        const z = (i + pPhase) / pCount;
         const depth = z * z;
         const y = hy + (h - hy) * depth;
-        const spread = 36 + depth * w * 0.47;
-        const scale = 0.25 + depth * 1.5;
+        const spread = 40 + depth * w * 0.49;
+        const sc = 0.22 + depth * 1.65;
+        const alpha = 0.16 + depth * 0.62;
 
-        // Trees
         for (const side of [-1, 1]) {
-          const tx = vx + side * (spread + 48 * scale);
-          const th = 72 * scale;
-          const tw = 34 * scale;
-          ctx.fillStyle = `rgba(54, 68, 66, ${0.18 + depth * 0.55})`;
+          const tx = vx + side * (spread + 62 * sc);
+          const th = 95 * sc;
+          const tw = 34 * sc;
+          ctx.fillStyle = `rgba(38, 52, 48, ${alpha})`;
           ctx.beginPath();
-          ctx.ellipse(tx, y - th * 0.55, tw * 0.6, th * 0.52, 0, 0, Math.PI * 2);
+          ctx.moveTo(tx, y - th);
+          ctx.lineTo(tx - tw, y - th * 0.18);
+          ctx.lineTo(tx + tw, y - th * 0.18);
+          ctx.closePath();
           ctx.fill();
-          ctx.fillStyle = `rgba(42, 46, 48, ${0.22 + depth * 0.6})`;
-          ctx.fillRect(tx - 3 * scale, y - th * 0.22, 6 * scale, th * 0.26);
+          ctx.fillRect(tx - 3 * sc, y - th * 0.22, 6 * sc, th * 0.24);
 
-          // Reflector bollard post
-          const bx = vx + side * (spread + 8 * scale);
-          ctx.fillStyle = `rgba(220, 224, 226, ${0.35 + depth * 0.6})`;
-          ctx.fillRect(bx - 2 * scale, y - 20 * scale, 4 * scale, 22 * scale);
-          ctx.fillStyle = side < 0 ? 'rgba(255,190,80,0.85)' : 'rgba(255,95,70,0.85)';
-          ctx.fillRect(bx - 2 * scale, y - 16 * scale, 4 * scale, 5 * scale);
+          // Guardrail reflector post
+          const bx = vx + side * (spread + 4 * sc);
+          ctx.fillStyle = `rgba(206, 214, 218, ${0.28 + depth * 0.62})`;
+          ctx.fillRect(bx - 2 * sc, y - 24 * sc, 4 * sc, 24 * sc);
+          ctx.fillStyle = side < 0 ? 'rgba(255,190,82,0.85)' : 'rgba(255,90,72,0.85)';
+          ctx.fillRect(bx - 2 * sc, y - 19 * sc, 4 * sc, 5 * sc);
         }
       }
 
-      // Distant car silhouette ahead with glowing red tail lights
-      const carZ = 0.46 + Math.sin(this.t * 0.65) * 0.05;
-      const carDepth = carZ * carZ;
-      const cy = hy + (h - hy) * carDepth;
-      const cw = 30 + carDepth * 190;
-      const ch = cw * 0.56;
-      const cx = vx + cw * 0.52;
+      // Realistic SUV ahead with cabin glass, tyres, license plate & glowing LED taillights
+      const carZ = 0.47 + Math.sin(this.t * 0.62) * 0.045;
+      const cd = carZ * carZ;
+      const cy = hy + (h - hy) * cd;
+      const cw = 36 + cd * 195;
+      const ch = cw * 0.62;
+      const cx = vx + cw * 0.50;
+      this._drawRearVehicle(ctx, cx, cy, cw, ch, '#2e3842', '#1d252d', true);
 
-      ctx.fillStyle = 'rgba(42,50,58,0.68)';
-      if (typeof ctx.roundRect === 'function') {
-        ctx.beginPath();
-        ctx.roundRect(cx - cw / 2, cy - ch, cw, ch * 0.85, 6);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.roundRect(cx - cw * 0.34, cy - ch * 1.32, cw * 0.68, ch * 0.44, 6);
-        ctx.fill();
-      } else {
-        ctx.fillRect(cx - cw / 2, cy - ch, cw, ch * 0.85);
-        ctx.fillRect(cx - cw * 0.34, cy - ch * 1.32, cw * 0.68, ch * 0.44);
-      }
-
-      // Tail lights halo
-      for (const s of [-1, 1]) {
-        const lx = cx + s * cw * 0.35;
-        const ly = cy - ch * 0.58;
-        const tail = ctx.createRadialGradient(lx, ly, 2, lx, ly, cw * 0.26);
-        tail.addColorStop(0, 'rgba(255,60,55,0.95)');
-        tail.addColorStop(0.35, 'rgba(255,40,35,0.38)');
-        tail.addColorStop(1, 'rgba(255,40,35,0)');
-        ctx.fillStyle = tail;
-        ctx.beginPath();
-        ctx.arc(lx, ly, cw * 0.26, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Heavy drifting atmospheric fog veil (this is what ClearWay dehazes!)
+      // Drifting volumetric fog veil
       const veil = ctx.createLinearGradient(0, 0, 0, h);
-      veil.addColorStop(0, 'rgba(218, 226, 232, 0.58)');
-      veil.addColorStop(0.46, 'rgba(222, 230, 235, 0.72)');
-      veil.addColorStop(0.75, 'rgba(210, 219, 225, 0.46)');
-      veil.addColorStop(1, 'rgba(195, 206, 214, 0.24)');
+      veil.addColorStop(0, 'rgba(218, 226, 232, 0.56)');
+      veil.addColorStop(0.45, 'rgba(224, 232, 237, 0.74)');
+      veil.addColorStop(0.76, 'rgba(208, 218, 224, 0.46)');
+      veil.addColorStop(1, 'rgba(190, 202, 210, 0.20)');
       ctx.fillStyle = veil;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle drifting fog wisps
-      for (let i = 0; i < 4; i++) {
-        const fx = ((this.t * (18 + i * 7) + i * 280) % (w + 420)) - 210;
-        const fy = hy - 35 + i * 52;
-        const fg = ctx.createRadialGradient(fx, fy, 10, fx, fy, 260);
-        fg.addColorStop(0, 'rgba(232,238,242,0.35)');
+      for (let i = 0; i < 5; i++) {
+        const fx = ((this.t * (16 + i * 6) + i * 240) % (w + 480)) - 240;
+        const fy = hy - 30 + i * 48;
+        const fg = ctx.createRadialGradient(fx, fy, 10, fx, fy, 280);
+        fg.addColorStop(0, 'rgba(232,238,242,0.34)');
         fg.addColorStop(1, 'rgba(232,238,242,0)');
         ctx.fillStyle = fg;
-        ctx.fillRect(fx - 260, fy - 120, 520, 240);
+        ctx.fillRect(fx - 280, fy - 120, 560, 240);
+      }
+    }
+
+    _drawRearVehicle(ctx, cx, cy, cw, ch, bodyCol, glassCol, hasHalos) {
+      // Ground shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 2, cw * 0.56, Math.max(4, ch * 0.08), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Tyres
+      ctx.fillStyle = '#0e1216';
+      ctx.fillRect(cx - cw * 0.46, cy - ch * 0.22, cw * 0.17, ch * 0.24);
+      ctx.fillRect(cx + cw * 0.29, cy - ch * 0.22, cw * 0.17, ch * 0.24);
+
+      // Lower body
+      ctx.fillStyle = bodyCol;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(cx - cw * 0.5, cy - ch * 0.68, cw, ch * 0.56, 8);
+      else ctx.rect(cx - cw * 0.5, cy - ch * 0.68, cw, ch * 0.56);
+      ctx.fill();
+
+      // Cabin greenhouse
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(cx - cw * 0.39, cy - ch * 1.05, cw * 0.78, ch * 0.44, 10);
+      else ctx.rect(cx - cw * 0.39, cy - ch * 1.05, cw * 0.78, ch * 0.44);
+      ctx.fill();
+
+      // Rear windshield
+      ctx.fillStyle = glassCol;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(cx - cw * 0.31, cy - ch * 0.96, cw * 0.62, ch * 0.26, 5);
+      else ctx.rect(cx - cw * 0.31, cy - ch * 0.96, cw * 0.62, ch * 0.26);
+      ctx.fill();
+
+      // License plate rectangle
+      ctx.fillStyle = 'rgba(220,224,228,0.68)';
+      ctx.fillRect(cx - cw * 0.12, cy - ch * 0.36, cw * 0.24, ch * 0.10);
+
+      // Taillight bars + diffused fog halos
+      for (const s of [-1, 1]) {
+        const lx = cx + s * cw * 0.36;
+        const ly = cy - ch * 0.49;
+        if (hasHalos) {
+          const tail = ctx.createRadialGradient(lx, ly, 2, lx, ly, cw * 0.30);
+          tail.addColorStop(0, 'rgba(255,64,56,0.96)');
+          tail.addColorStop(0.32, 'rgba(255,40,36,0.36)');
+          tail.addColorStop(1, 'rgba(255,36,30,0)');
+          ctx.fillStyle = tail;
+          ctx.beginPath();
+          ctx.arc(lx, ly, cw * 0.30, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ff3b30';
+        ctx.fillRect(lx - cw * 0.09, ly - ch * 0.035, cw * 0.18, ch * 0.07);
       }
     }
 
@@ -878,27 +964,14 @@
       const hy = h * 0.48;
       const vx = w * 0.5 + Math.sin(this.t * 0.35) * 18;
 
-      // Distant vehicle ahead with fog-diffused red tail lights
+      // Distant SUV ahead with fog-diffused red LED taillights
       const carZ = 0.48 + Math.sin(this.t * 0.55) * 0.04;
       const cd = carZ * carZ;
       const cy = hy + (h - hy) * cd;
-      const cw = 34 + cd * 175;
-      const ch = cw * 0.54;
-      const cx = vx + cw * 0.55;
-      ctx.fillStyle = 'rgba(20, 26, 36, 0.72)';
-      ctx.fillRect(cx - cw / 2, cy - ch, cw, ch * 0.8);
-      for (const s of [-1, 1]) {
-        const lx = cx + s * cw * 0.34;
-        const ly = cy - ch * 0.55;
-        const tg = ctx.createRadialGradient(lx, ly, 2, lx, ly, cw * 0.42);
-        tg.addColorStop(0, 'rgba(255, 70, 55, 0.85)');
-        tg.addColorStop(0.35, 'rgba(255, 45, 38, 0.30)');
-        tg.addColorStop(1, 'rgba(255, 40, 35, 0)');
-        ctx.fillStyle = tg;
-        ctx.beginPath();
-        ctx.arc(lx, ly, cw * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const cw = 36 + cd * 185;
+      const ch = cw * 0.60;
+      const cx = vx + cw * 0.52;
+      this._drawRearVehicle(ctx, cx, cy, cw, ch, '#18202b', '#0d131b', true);
 
       // Cold milky winter fog veil illuminated by headlights & streetlamps
       const veil = ctx.createLinearGradient(0, 0, 0, h);

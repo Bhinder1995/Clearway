@@ -1,30 +1,32 @@
 /**
- * ClearWay Pro — Main Application Controller
- * Handles WebGL lifecycle & context recovery, zero-leak camera/file/demo sources,
- * draggable canvas-aligned compare wipe, snapshot PNG export, hardware controls
- * (flip camera, torch, zoom), Wake Lock, themes, keyboard shortcuts, and storage.
+ * ClearWay v3 — Clean Application Orchestrator
+ * Uses ClearWayRenderer (WebGL), ClearWayEngine (DCP/CLAHE/Metrics),
+ * ClearWayDemo (realistic animated scenes), and ClearWayDetector (WASM/AI).
  */
 (function () {
   const $ = (id) => document.getElementById(id);
 
-  const STORE_KEY = 'clearway_pro_prefs_v2';
+  const STORE_KEY = 'clearway_v3_prefs';
   const THEMES = {
-    cyan:  { rgb: [0.24, 0.95, 1.0],  hex: '#3df2ff', bg: '#040911' },
-    amber: { rgb: [1.0,  0.67, 0.20], hex: '#ffaa33', bg: '#090603' },
-    red:   { rgb: [1.0,  0.31, 0.28], hex: '#ff4f47', bg: '#070202' }
+    slate: { rgb: [0.30, 0.82, 0.88], hex: '#4dd0e1', bg: '#070b10' },
+    amber: { rgb: [1.00, 0.71, 0.33], hex: '#ffb454', bg: '#0a0704' },
+    red:   { rgb: [0.91, 0.33, 0.31], hex: '#e8554e', bg: '#080303' }
   };
 
   const DEFAULTS = {
-    theme: 'cyan',
+    theme: 'slate',
+    autoNightTheme: true,
     mode: 'a',
-    strength: 70,
+    strength: 72,
     cmp: 0,
     glareCut: 75,
-    warm: 25,
+    warm: 20,
     exposure: 0,
     edge: 0,
     mirror: false,
-    snapSideBySide: true
+    snapSideBySide: true,
+    audioMode: 'voice', // 'voice' | 'beep' | 'mute'
+    aiSens: 55
   };
 
   // DOM References
@@ -33,58 +35,50 @@
   const canvas = $('c');
   const hazardCanvas = $('hazardCanvas');
   const overlay = $('canvasOverlay');
+  const dropOverlay = $('dropOverlay');
+  const horizonGuide = $('horizonGuide');
+  const rawBadge = $('rawBadge');
   const startSec = $('start');
   const msgEl = $('msg');
-  const glareBanner = $('glareBanner');
-  const alertStrip = $('alertStrip');
-  const alertStripText = $('alertStripText');
-  const lagBanner = $('lagBanner');
+
+  const viewSwitcher = $('viewSwitcher');
+  const studioRibbon = $('studioRibbon');
+  const liveDot = $('liveDot');
+  const sourceLabel = $('sourceLabel');
   const glarePill = $('glarePill');
+  const btnHome = $('btnHome');
+  const btnInstall = $('btnInstall');
+  const panel = $('panel');
+
+  const driveBar = $('driveBar');
   const dbMode = $('dbMode');
   const dbVis = $('dbVis');
   const dbSpeed = $('dbSpeed');
-  const dbSpeedWrap = $('dbSpeedWrap');
-  const viewSwitcher = $('viewSwitcher');
+  const btnDriveExit = $('btnDriveExit');
+  const alertStrip = $('alertStrip');
+  const alertStripText = $('alertStripText');
+  const lagBanner = $('lagBanner');
+  const driveDock = $('driveDock');
+  const btnDriveAi = $('btnDriveAi');
+  const driveAiLabel = $('driveAiLabel');
+  const btnDriveGps = $('btnDriveGps');
+  const btnDriveAudio = $('btnDriveAudio');
+  const driveAudioIcon = $('driveAudioIcon');
+  const driveAudioLabel = $('driveAudioLabel');
+  const btnDriveToLab = $('btnDriveToLab');
   const driveModeFab = $('driveModeFab');
   const fabLabel = $('fabLabel');
-  const driveCornerTools = $('driveCornerTools');
-  const btnDriveExit = $('btnDriveExit');
-  const btnDriveAi = $('btnDriveAi');
-  const btnDriveGps = $('btnDriveGps');
-  const btnDriveBeep = $('btnDriveBeep');
-  const btnDriveToLab = $('btnDriveToLab');
-  const btnAiQuality = $('btnAiQuality');
-  const topStatus = $('topStatus');
-  const liveDot = $('liveDot');
-  const sourceLabel = $('sourceLabel');
-  const btnHome = $('btnHome');
-  const btnFullscreen = $('btnFullscreen');
-  const btnTune = $('btnTune');
-  const tuneDrawer = $('tuneDrawer');
-  const btnReset = $('btnReset');
-  const camControls = $('camControls');
-  const btnCamFlip = $('btnCamFlip');
-  const btnTorch = $('btnTorch');
-  const zoomRow = $('zoomRow');
-  const camZoom = $('camZoom');
-  const camZoomVal = $('camZoomVal');
-  const mediaBar = $('mediaBar');
-  const mbPlay = $('mbPlay');
-  const mbSeek = $('mbSeek');
-  const mbTime = $('mbTime');
-  const mbLoop = $('mbLoop');
 
   const compareLayer = $('compareLayer');
   const compareHandle = $('compareHandle');
   const tagRaw = $('tagRaw');
   const tagPro = $('tagPro');
 
-  const qfAi = $('qfAi');
-  const qfCompare = $('qfCompare');
-  const qfEdge = $('qfEdge');
-  const qfMirror = $('qfMirror');
-  const qfSnap = $('qfSnap');
-  const qfFps = $('qfFps');
+  const mediaBar = $('mediaBar');
+  const mbPlay = $('mbPlay');
+  const mbSeek = $('mbSeek');
+  const mbTime = $('mbTime');
+  const mbLoop = $('mbLoop');
 
   const slStrength = $('k');
   const slCmp = $('cmp');
@@ -92,48 +86,71 @@
   const slWarm = $('warm');
   const slExposure = $('exposure');
   const slEdge = $('edgeLevel');
+  const slAiSens = $('aiSens');
   const snapSideBySide = $('snapSideBySide');
 
-  // Core instances
+  const qfAi = $('qfAi');
+  const qfAiLabel = $('qfAiLabel');
+  const btnAiQuality = $('btnAiQuality');
+  const aiStatusLine = $('aiStatusLine');
+  const qfSnap = $('qfSnap');
+  const qfMirror = $('qfMirror');
+  const qfEdge = $('qfEdge');
+  const btnFullscreen = $('btnFullscreen');
+  const btnAutoNight = $('btnAutoNight');
+  const btnCopyDiag = $('btnCopyDiag');
+  const btnCamFlip = $('btnCamFlip');
+  const btnTorch = $('btnTorch');
+  const zoomRow = $('zoomRow');
+  const camZoom = $('camZoom');
+  const camZoomVal = $('camZoomVal');
+  const diagSummary = $('diagSummary');
+  const qfFps = $('qfFps');
+
+  // Core Modules
   const engine = new window.ClearWayEngine();
   const demo = new window.ClearWayDemo(960, 540);
   const detector = window.ClearWayDetector ? new window.ClearWayDetector() : null;
+  const renderer = new window.ClearWayRenderer(
+    canvas,
+    () => say('Graphics context paused — restoring…', 0),
+    () => { say('', 0); needsStaticRender = true; }
+  );
+
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
   video.loop = true;
 
-  // WebGL State
-  let gl = null;
-  let program = null;
-  let uniforms = {};
-  let textures = [];
-  let contextLost = false;
-
-  // Runtime State
+  // State
   let prefs = loadPrefs();
-  let uiMode = 'drive'; // 'drive' (minimal road HUD) | 'lab' (full compare & tuning)
-  let sourceKind = 'none'; // 'none' | 'camera' | 'video' | 'image' | 'demo'
+  let uiMode = 'drive';
+  let activeTab = 'modes';
+  let sourceKind = 'none';
   let activeSrc = null;
   let activeStream = null;
   let activeObjectUrl = null;
   let facingMode = 'environment';
   let torchOn = false;
   let wakeLock = null;
+  let deferredInstall = null;
+  let themeManualOverride = false;
+  let peekingRaw = false;
+  let horizonTimer = 0;
 
-  // On-device GPS speed & warning beep state (opt-in, never leaves browser)
+  // GPS & Audio
   let gpsWatchId = null;
   let gpsSpeedKmh = null;
   let gpsActive = false;
-  let beepEnabled = true;
   let audioCtx = null;
   let lastBeepAt = 0;
+  let lastVoiceAt = 0;
   let lastAlertText = '';
 
-  // Adaptive resolution scaling (starts crisp HD on phone, Full HD on desktop, auto-recovers!)
+  // Adaptive Resolution (starts crisp HD on phone, Full HD on desktop, auto-recovers)
   const RES_STEPS = [1920, 1280, 960, 720];
   const isMobileHint = (navigator.maxTouchPoints || 0) > 0 && window.innerWidth <= 920;
-  let baseResIdx = isMobileHint ? 1 : 0;
+  const baseResIdx = isMobileHint ? 1 : 0;
   let resStepIdx = baseResIdx;
   let lowFpsSince = 0;
   let highFpsSince = 0;
@@ -142,12 +159,10 @@
   let lastAnalysisAt = 0;
   let lastRenderedAt = 0;
   let minFpsSeen = 0;
-  let texImgW = 0;
-  let texImgH = 0;
-  let texMapsReady = false;
+  let curW = 0;
+  let curH = 0;
 
   let running = false;
-  let rafId = 0;
   let frameCount = 0;
   let needsStaticRender = true;
   let lastFrameAt = 0;
@@ -159,7 +174,7 @@
   let msgTimer = 0;
   let seeking = false;
 
-  // ---------------- Preferences ----------------
+  // ---------------- Preferences & Toast ----------------
   function loadPrefs() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
@@ -172,7 +187,7 @@
   function savePrefs() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(prefs));
-    } catch { /* ignore storage quota errors */ }
+    } catch { /* ignore quota */ }
   }
 
   function say(text, autoClearMs = 0) {
@@ -185,140 +200,191 @@
   }
 
   // ---------------- Theme System ----------------
-  function applyTheme(name) {
-    const key = THEMES[name] ? name : 'cyan';
-    prefs.theme = key;
+  function applyTheme(name, isManual = false) {
+    const key = THEMES[name] ? name : 'slate';
+    if (isManual) {
+      themeManualOverride = true;
+      prefs.theme = key;
+      savePrefs();
+    }
     document.documentElement.setAttribute('data-theme', key);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', THEMES[key].bg);
-    document.querySelectorAll('[data-theme-set]').forEach((btn) => {
-      btn.setAttribute('aria-pressed', btn.dataset.themeSet === key ? 'true' : 'false');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEMES[key].bg);
+    document.querySelectorAll('[data-theme-set]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.themeSet === key ? 'true' : 'false');
     });
     needsStaticRender = true;
-    savePrefs();
   }
 
-  // ---------------- WebGL Initialization & Recovery ----------------
-  function compileShader(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const log = gl.getShaderInfoLog(s);
-      gl.deleteShader(s);
-      throw new Error('Shader compile failed: ' + log);
-    }
-    return s;
+  function activeThemeKey() {
+    return document.documentElement.getAttribute('data-theme') || 'slate';
   }
 
-  function initGL() {
-    if (gl && !contextLost) return true;
-    gl = canvas.getContext('webgl', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      preserveDrawingBuffer: false, // Faster GPU swaps & cooler phone
-      powerPreference: 'high-performance'
-    });
-    if (!gl) {
-      say('WebGL is unavailable in this browser. Please enable hardware acceleration or use Chrome, Edge, or Safari.');
-      return false;
-    }
-
+  // ---------------- Audio Alerts (Voice -> Beep -> Mute) ----------------
+  function unlockAudio() {
     try {
-      const vs = compileShader(gl.VERTEX_SHADER, window.ClearWayShaders.VS);
-      const fs = compileShader(gl.FRAGMENT_SHADER, window.ClearWayShaders.FS);
-      program = gl.createProgram();
-      gl.attachShader(program, vs);
-      gl.attachShader(program, fs);
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        throw new Error('Program link failed: ' + gl.getProgramInfoLog(program));
-      }
-      gl.useProgram(program);
-
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      const posLoc = gl.getAttribLocation(program, 'aPos');
-      gl.enableVertexAttribArray(posLoc);
-      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
-
-      const uNames = [
-        'uImg', 'uMap', 'uLut', 'uPx', 'uA', 'uDehaze', 'uNight', 'uStrength',
-        'uGlareCut', 'uWarm', 'uExposure', 'uEdge', 'uEdgeColor',
-        'uCmp', 'uCompareActive', 'uMirror'
-      ];
-      uniforms = {};
-      for (const name of uNames) {
-        uniforms[name] = gl.getUniformLocation(program, name);
-      }
-
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      textures = [];
-      for (let i = 0; i < 3; i++) {
-        const tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0 + i);
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        textures.push(tex);
-      }
-
-      gl.uniform1i(uniforms.uImg, 0);
-      gl.uniform1i(uniforms.uMap, 1);
-      gl.uniform1i(uniforms.uLut, 2);
-
-      // Seed map & lut textures so first draw is always valid
-      texImgW = 0;
-      texImgH = 0;
-      texMapsReady = false;
-      uploadAnalysisTextures();
-      contextLost = false;
-      needsStaticRender = true;
-      return true;
-    } catch (err) {
-      console.error(err);
-      say('Graphics filter could not start on this device.');
-      gl = null;
-      return false;
-    }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch { /* ignore */ }
   }
 
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    contextLost = true;
-    say('Graphics context interrupted — restoring...');
-  });
+  function playBeep(isUrgent) {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const now = performance.now();
+    if (now - lastBeepAt < 3200) return;
+    lastBeepAt = now;
+    try {
+      const t = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isUrgent ? 880 : 660, t);
+      osc.frequency.setValueAtTime(isUrgent ? 620 : 520, t + 0.09);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.16, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    } catch { /* ignore */ }
+  }
 
-  canvas.addEventListener('webglcontextrestored', () => {
-    gl = null;
-    if (initGL()) {
-      say('', 0);
-      needsStaticRender = true;
+  function triggerAlertAudio(alertText, isUrgent) {
+    if (prefs.audioMode === 'mute') return;
+    if (prefs.audioMode === 'voice' && 'speechSynthesis' in window) {
+      const now = performance.now();
+      if (now - lastVoiceAt < 4500) return;
+      lastVoiceAt = now;
+      try {
+        window.speechSynthesis.cancel();
+        const phrase = alertText
+          .toLowerCase()
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        const utt = new SpeechSynthesisUtterance(phrase);
+        utt.rate = 1.06;
+        utt.pitch = isUrgent ? 1.08 : 1.0;
+        utt.volume = 0.95;
+        window.speechSynthesis.speak(utt);
+        return;
+      } catch { /* fallback to beep */ }
     }
-  });
+    playBeep(isUrgent);
+  }
 
-  function uploadAnalysisTextures() {
-    if (!gl || contextLost) return;
-    gl.activeTexture(gl.TEXTURE1);
-    if (!texMapsReady) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, engine.W, engine.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, engine.map);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 16, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, engine.lut);
-      texMapsReady = true;
+  function syncAudioUI() {
+    const mode = prefs.audioMode;
+    const icon = mode === 'voice' ? '#i-voice' : mode === 'beep' ? '#i-beep' : '#i-mute';
+    const label = mode === 'voice' ? 'Voice' : mode === 'beep' ? 'Beep' : 'Mute';
+    driveAudioIcon.innerHTML = `<use href="${icon}"/>`;
+    driveAudioLabel.textContent = label;
+    btnDriveAudio.dataset.audio = mode;
+    btnDriveAudio.setAttribute('aria-pressed', mode !== 'mute' ? 'true' : 'false');
+  }
+
+  // ---------------- GPS Speed ----------------
+  function stopGps() {
+    if (gpsWatchId !== null && navigator.geolocation) {
+      try { navigator.geolocation.clearWatch(gpsWatchId); } catch { /* ignore */ }
+    }
+    gpsWatchId = null;
+    gpsSpeedKmh = null;
+    gpsActive = false;
+    btnDriveGps.setAttribute('aria-pressed', 'false');
+    dbSpeed.textContent = '-- km/h';
+  }
+
+  function toggleGps() {
+    unlockAudio();
+    if (gpsActive) {
+      stopGps();
+      say('GPS speed off', 1600);
+      return;
+    }
+    if (!navigator.geolocation) {
+      say('GPS speed unavailable on this device', 2600);
+      return;
+    }
+    gpsActive = true;
+    btnDriveGps.setAttribute('aria-pressed', 'true');
+    dbSpeed.textContent = '…';
+    gpsWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const ms = pos.coords && pos.coords.speed;
+        gpsSpeedKmh = Number.isFinite(ms) && ms >= 0 ? Math.round(ms * 3.6) : 0;
+        dbSpeed.textContent = gpsSpeedKmh + ' km/h';
+      },
+      () => {
+        stopGps();
+        say('Location permission denied', 2800);
+      },
+      { enableHighAccuracy: true, maximumAge: 1500, timeout: 8000 }
+    );
+  }
+
+  // ---------------- On-Device AI Detector ----------------
+  function syncAiUI(stageText = '') {
+    if (!detector) return;
+    const active = detector.enabled && detector.status === 'ready';
+    const loading = detector.status === 'loading';
+    const offline = detector.status === 'offline';
+
+    driveAiLabel.textContent = loading ? 'AI…' : active ? 'AI On' : offline ? 'Retry' : 'AI';
+    btnDriveAi.classList.toggle('is-loading', loading);
+    btnDriveAi.setAttribute('aria-pressed', active ? 'true' : 'false');
+
+    qfAiLabel.textContent = loading ? 'Loading…' : active ? 'AI Active' : offline ? 'Retry AI' : 'Enable AI Alerts';
+    qfAi.setAttribute('aria-pressed', active ? 'true' : 'false');
+
+    const isAcc = detector.quality === 'accurate';
+    btnAiQuality.textContent = isAcc ? 'Model: Accurate' : 'Model: Fast';
+    btnAiQuality.setAttribute('aria-pressed', isAcc ? 'true' : 'false');
+
+    if (loading) {
+      aiStatusLine.textContent = stageText || detector.stage || 'Loading model…';
+    } else if (active) {
+      const ms = detector.lastInferMs ? ` · ${Math.round(detector.lastInferMs)}ms` : '';
+      aiStatusLine.textContent = `Running (${detector.backend.toUpperCase()}${ms})`;
+    } else if (offline) {
+      aiStatusLine.textContent = 'Offline — optical taillight fallback active';
     } else {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, engine.W, engine.H, gl.RGBA, gl.UNSIGNED_BYTE, engine.map);
-      gl.activeTexture(gl.TEXTURE2);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 16, gl.LUMINANCE, gl.UNSIGNED_BYTE, engine.lut);
+      aiStatusLine.textContent = 'Off · optical taillight cue active';
     }
   }
 
-  // ---------------- Canvas-Aligned Overlay Geometry ----------------
+  if (detector) {
+    detector.setSensitivity(prefs.aiSens / 100);
+    detector.onStatusChange = (status, backend, stage) => syncAiUI(stage);
+  }
+
+  async function toggleAi() {
+    if (!detector) return;
+    unlockAudio();
+    if (detector.enabled && detector.status === 'ready') {
+      detector.disable();
+      clearHazardCanvas();
+      syncAiUI();
+      say('AI paused — optical alerts remain on', 2000);
+      return;
+    }
+    if (detector.status === 'loading') return;
+    const p = detector.enable();
+    syncAiUI('Loading AI engine…');
+    const ok = await p;
+    syncAiUI();
+    say(ok ? `AI ready (${detector.backend.toUpperCase()})` : 'AI unavailable offline', 2800);
+  }
+
+  function clearHazardCanvas() {
+    if (hazardCanvas) {
+      const ctx = hazardCanvas.getContext('2d');
+      ctx.clearRect(0, 0, hazardCanvas.width, hazardCanvas.height);
+    }
+  }
+
+  // ---------------- Canvas Overlay Sizing ----------------
   function syncOverlayRect() {
     if (overlay.hidden || !canvas.width || !canvas.height) return;
     const vw = view.clientWidth;
@@ -342,6 +408,7 @@
     overlay.style.top = ry + 'px';
     overlay.style.width = rw + 'px';
     overlay.style.height = rh + 'px';
+
     if (hazardCanvas) {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const hw = Math.max(2, Math.round(rw * dpr));
@@ -359,7 +426,43 @@
     new ResizeObserver(syncOverlayRect).observe(view);
   }
 
-  // ---------------- UI Sync Helpers ----------------
+  // ---------------- UI Sync & Modes ----------------
+  function setTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      b.setAttribute('aria-selected', b.dataset.tab === tab ? 'true' : 'false');
+    });
+    document.querySelectorAll('.tab-pane').forEach((p) => {
+      p.hidden = p.dataset.pane !== tab;
+    });
+    requestAnimationFrame(syncOverlayRect);
+  }
+
+  function setUiMode(mode) {
+    uiMode = mode === 'lab' ? 'lab' : 'drive';
+    stageWrap.classList.toggle('ui-drive', uiMode === 'drive');
+    stageWrap.classList.toggle('ui-lab', uiMode === 'lab');
+    const active = sourceKind !== 'none';
+    const isDriving = uiMode === 'drive' && active;
+    document.body.classList.toggle('driving-active', isDriving);
+
+    driveDock.hidden = !isDriving;
+    btnDriveExit.hidden = !isDriving;
+    studioRibbon.hidden = !(uiMode === 'lab' && active);
+    panel.hidden = !(uiMode === 'lab' && active);
+    if (uiMode === 'lab') horizonGuide.hidden = true;
+
+    document.querySelectorAll('[data-ui-set]').forEach((b) => {
+      b.setAttribute('aria-pressed', b.dataset.uiSet === uiMode ? 'true' : 'false');
+    });
+
+    if (uiMode === 'drive' && prefs.cmp !== 0) {
+      prefs.cmp = 0;
+      syncControlUI();
+    }
+    requestAnimationFrame(syncOverlayRect);
+  }
+
   function syncControlUI() {
     slStrength.value = prefs.strength;
     $('kVal').textContent = prefs.strength + '%';
@@ -373,7 +476,6 @@
     compareHandle.style.left = prefs.cmp + '%';
     tagRaw.hidden = prefs.cmp < 8;
     tagPro.hidden = prefs.cmp > 92;
-    qfCompare.setAttribute('aria-pressed', splitActive ? 'true' : 'false');
 
     slGlare.value = prefs.glareCut;
     $('glareCutVal').textContent = prefs.glareCut + '%';
@@ -388,7 +490,11 @@
     $('edgeLevelVal').textContent = prefs.edge === 0 ? 'Off' : prefs.edge + '%';
     qfEdge.setAttribute('aria-pressed', prefs.edge > 0 ? 'true' : 'false');
 
+    slAiSens.value = prefs.aiSens;
+    $('aiSensVal').textContent = prefs.aiSens + '%';
+
     qfMirror.setAttribute('aria-pressed', prefs.mirror ? 'true' : 'false');
+    btnAutoNight.setAttribute('aria-pressed', prefs.autoNightTheme ? 'true' : 'false');
     snapSideBySide.checked = !!prefs.snapSideBySide;
 
     document.querySelectorAll('[data-m]').forEach((b) => {
@@ -397,15 +503,16 @@
 
     if (prefs.mode === 'a') {
       fabLabel.textContent = 'AUTO';
-      driveModeFab.className = 'is-auto';
+      driveModeFab.className = 'dd-mode is-auto';
     } else if (prefs.mode === '0') {
       fabLabel.textContent = 'DAY';
-      driveModeFab.className = 'is-day';
+      driveModeFab.className = 'dd-mode is-day';
     } else {
       fabLabel.textContent = 'NIGHT';
-      driveModeFab.className = 'is-night';
+      driveModeFab.className = 'dd-mode is-night';
     }
 
+    syncAudioUI();
     needsStaticRender = true;
   }
 
@@ -416,158 +523,20 @@
     return m + ':' + (s < 10 ? '0' : '') + s;
   }
 
-  // ---------------- UI Mode (Full-Screen Drive vs Test/Demo) ----------------
-  function setUiMode(mode) {
-    uiMode = mode === 'lab' ? 'lab' : 'drive';
-    stageWrap.classList.toggle('ui-drive', uiMode === 'drive');
-    stageWrap.classList.toggle('ui-lab', uiMode === 'lab');
-    const isDriving = uiMode === 'drive' && sourceKind !== 'none';
-    document.body.classList.toggle('driving-active', isDriving);
-    driveModeFab.hidden = !isDriving;
-    driveCornerTools.hidden = !isDriving;
-    if (btnDriveExit) btnDriveExit.hidden = !isDriving;
-    document.querySelectorAll('[data-ui-set]').forEach((b) => {
-      b.setAttribute('aria-pressed', b.dataset.uiSet === uiMode ? 'true' : 'false');
-    });
-    // Force full processed view in Drive mode (no accidental 50/50 split while driving)
-    if (uiMode === 'drive' && prefs.cmp !== 0) {
-      prefs.cmp = 0;
-      syncControlUI();
-    }
-    requestAnimationFrame(syncOverlayRect);
-  }
-
-  // ---------------- Web Audio Alert Beep (zero external audio files) ----------------
-  function unlockAudio() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    } catch { /* ignore unsupported audio */ }
-  }
-
-  function playAlertBeep(isUrgent) {
-    if (!beepEnabled || !audioCtx || audioCtx.state !== 'running') return;
-    const now = performance.now();
-    if (now - lastBeepAt < 3200) return;
-    lastBeepAt = now;
-    try {
-      const t = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(isUrgent ? 920 : 740, t);
-      osc.frequency.setValueAtTime(isUrgent ? 660 : 580, t + 0.09);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.18, t + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(t);
-      osc.stop(t + 0.24);
-    } catch { /* ignore audio errors */ }
-  }
-
-  // ---------------- On-Device GPS Speed (opt-in) ----------------
-  function stopGps() {
-    if (gpsWatchId !== null && navigator.geolocation) {
-      try { navigator.geolocation.clearWatch(gpsWatchId); } catch { /* ignore */ }
-    }
-    gpsWatchId = null;
-    gpsSpeedKmh = null;
-    gpsActive = false;
-    btnDriveGps.setAttribute('aria-pressed', 'false');
-    dbSpeed.textContent = '-- km/h';
-    dbSpeedWrap.hidden = false;
-  }
-
-  function toggleGps() {
-    if (gpsActive) {
-      stopGps();
-      say('GPS speed off.', 1800);
-      return;
-    }
-    if (!navigator.geolocation) {
-      say('GPS speed is not available on this device.', 2800);
-      return;
-    }
-    gpsActive = true;
-    btnDriveGps.setAttribute('aria-pressed', 'true');
-    dbSpeed.textContent = '...';
-    gpsWatchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const ms = pos.coords && pos.coords.speed;
-        gpsSpeedKmh = Number.isFinite(ms) && ms >= 0 ? Math.round(ms * 3.6) : 0;
-        dbSpeed.textContent = gpsSpeedKmh + ' km/h';
-      },
-      () => {
-        stopGps();
-        say('Location permission denied - speed unavailable.', 3200);
-      },
-      { enableHighAccuracy: true, maximumAge: 1500, timeout: 8000 }
-    );
-  }
-
-  // ---------------- Optional On-Device AI Hazard Detection ----------------
-  function syncAiButtons() {
-    if (!detector) return;
-    const active = detector.enabled && detector.status === 'ready';
-    const loading = detector.status === 'loading';
-    const offline = detector.status === 'offline';
-    const text = loading ? 'AI…' : active ? 'AI ON' : offline ? 'Retry AI' : 'AI';
-    const labText = loading ? 'AI Loading…' : active ? `AI On (${detector.backend})` : offline ? 'AI Retry' : 'AI Detect';
-    btnDriveAi.innerHTML = `<span class="dc-dot" aria-hidden="true"></span>${text}`;
-    btnDriveAi.classList.toggle('is-loading', loading);
-    btnDriveAi.setAttribute('aria-pressed', active ? 'true' : 'false');
-    qfAi.textContent = labText;
-    qfAi.setAttribute('aria-pressed', active ? 'true' : 'false');
-    if (btnAiQuality) {
-      const isAcc = detector.quality === 'accurate';
-      btnAiQuality.textContent = isAcc ? 'AI: Accurate' : 'AI: Fast';
-      btnAiQuality.setAttribute('aria-pressed', isAcc ? 'true' : 'false');
-    }
-  }
-
-  if (detector) {
-    detector.onStatusChange = () => syncAiButtons();
-  }
-
-  async function toggleAi() {
-    if (!detector) return;
-    unlockAudio();
-    if (detector.enabled && detector.status === 'ready') {
-      detector.disable();
-      if (hazardCanvas) hazardCanvas.getContext('2d').clearRect(0, 0, hazardCanvas.width, hazardCanvas.height);
-      syncAiButtons();
-      say('AI off (optical taillight alert stays active).', 2200);
-      return;
-    }
-    if (detector.status === 'loading') return;
-    say('Preparing on-device AI (animals, bikes, people, trucks)…', 0);
-    const p = detector.enable();
-    syncAiButtons();
-    const ok = await p;
-    syncAiButtons();
-    if (ok) {
-      const modeInfo = detector.backend === 'wasm' ? 'WASM · smooth' : detector.backend.toUpperCase();
-      say(`AI ready (${modeInfo}) — 100% on-device.`, 2800);
-    } else {
-      say('AI unavailable offline or timed out — optical alerts stay active.', 3600);
-    }
-  }
-
-  // ---------------- Resource Cleanup ----------------
+  // ---------------- Session Lifecycle ----------------
   function stopActiveSources() {
     stopGps();
+    clearTimeout(horizonTimer);
+    horizonGuide.hidden = true;
+    peekingRaw = false;
+    rawBadge.hidden = true;
     if (detector) {
       detector.detections = [];
+      detector.tracks = [];
       detector.topHazard = null;
-      detector.consecutiveHits = 0;
+      detector._boxSig = '';
     }
-    if (hazardCanvas) {
-      hazardCanvas.getContext('2d').clearRect(0, 0, hazardCanvas.width, hazardCanvas.height);
-    }
+    clearHazardCanvas();
     if (activeStream) {
       activeStream.getTracks().forEach((t) => {
         try { t.stop(); } catch { /* ignore */ }
@@ -585,10 +554,13 @@
     torchOn = false;
     btnTorch.setAttribute('aria-pressed', 'false');
     btnTorch.hidden = true;
+    btnCamFlip.hidden = true;
     zoomRow.hidden = true;
-    camControls.hidden = true;
     mediaBar.hidden = true;
-    releaseWakeLock();
+    if (wakeLock) {
+      try { wakeLock.release(); } catch { /* ignore */ }
+      wakeLock = null;
+    }
   }
 
   async function requestWakeLock() {
@@ -597,17 +569,9 @@
         wakeLock = await navigator.wakeLock.request('screen');
         wakeLock.addEventListener('release', () => { wakeLock = null; });
       }
-    } catch { /* unsupported or blocked */ }
+    } catch { /* unsupported */ }
   }
 
-  function releaseWakeLock() {
-    if (wakeLock) {
-      try { wakeLock.release(); } catch { /* ignore */ }
-      wakeLock = null;
-    }
-  }
-
-  // ---------------- Begin / Stop Session ----------------
   function enterSession(kind, el, label) {
     sourceKind = kind;
     activeSrc = el;
@@ -615,33 +579,34 @@
     lastVideoTime = -1;
     lastVideoChangeAt = performance.now();
     lastFrameAt = performance.now();
+    lastRenderedAt = 0;
+    lastAnalysisAt = 0;
+    resStepIdx = baseResIdx;
+    lowFpsSince = 0;
+    highFpsSince = 0;
+    minFpsSeen = 0;
+    fpsSmooth = 0;
+    lagWarning = false;
+    themeManualOverride = false;
     needsStaticRender = true;
     engine.resetState();
 
     startSec.hidden = true;
     overlay.hidden = false;
-    topStatus.hidden = false;
     viewSwitcher.hidden = false;
-    btnHome.hidden = false;
     sourceLabel.textContent = label;
     liveDot.classList.toggle('is-live', kind === 'camera');
-    camControls.hidden = kind !== 'camera';
+    btnCamFlip.hidden = kind !== 'camera';
     mediaBar.hidden = kind !== 'video';
-    view.classList.toggle('has-media-bar', kind === 'video');
-    resStepIdx = baseResIdx;
-    lowFpsSince = 0;
-    highFpsSince = 0;
-    lastAnalysisAt = 0;
-    lastRenderedAt = 0;
-    minFpsSeen = 0;
-    fpsSmooth = 0;
-    lagWarning = false;
     lagBanner.hidden = true;
+    alertStrip.hidden = true;
     say('');
 
-    // Live camera opens in minimal distraction-free Drive View; demos/photos open in Lab View
     setUiMode(kind === 'camera' ? 'drive' : 'lab');
-
+    if (kind === 'camera') {
+      horizonGuide.hidden = false;
+      horizonTimer = setTimeout(() => { horizonGuide.hidden = true; }, 4200);
+    }
     if (kind === 'video') {
       mbPlay.textContent = 'Pause';
       mbPlay.setAttribute('aria-pressed', 'false');
@@ -650,7 +615,7 @@
 
     if (!running) {
       running = true;
-      rafId = requestAnimationFrame(loop);
+      requestAnimationFrame(loop);
     }
   }
 
@@ -660,44 +625,31 @@
     activeSrc = null;
     startSec.hidden = false;
     overlay.hidden = true;
-    topStatus.hidden = true;
     viewSwitcher.hidden = true;
-    driveModeFab.hidden = true;
-    driveCornerTools.hidden = true;
-    if (btnDriveExit) btnDriveExit.hidden = true;
-    btnHome.hidden = true;
-    glareBanner.hidden = true;
+    studioRibbon.hidden = true;
+    panel.hidden = true;
+    driveDock.hidden = true;
+    btnDriveExit.hidden = true;
     alertStrip.hidden = true;
     lagBanner.hidden = true;
     lastAlertText = '';
-    setUiMode('drive');
+    document.body.classList.remove('driving-active');
+    applyTheme(prefs.theme, false);
     say('');
   }
 
-  // ---------------- Camera Controls ----------------
-  function inspectCameraCapabilities(stream) {
+  // ---------------- Camera Start & Capabilities ----------------
+  function inspectCamera(stream) {
     const track = stream.getVideoTracks()[0];
     if (!track || typeof track.getCapabilities !== 'function') return;
     const caps = track.getCapabilities();
+    const adv = {};
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+    if (Object.keys(adv).length > 0) track.applyConstraints({ advanced: [adv] }).catch(() => {});
 
-    // Request continuous focus, exposure & white-balance where supported so fog doesn't blur/pump
-    const advanced = {};
-    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-      advanced.focusMode = 'continuous';
-    }
-    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
-      advanced.exposureMode = 'continuous';
-    }
-    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
-      advanced.whiteBalanceMode = 'continuous';
-    }
-    if (Object.keys(advanced).length > 0) {
-      track.applyConstraints({ advanced: [advanced] }).catch(() => {});
-    }
-
-    if (caps.torch) {
-      btnTorch.hidden = false;
-    }
+    if (caps.torch) btnTorch.hidden = false;
     if (caps.zoom && caps.zoom.max > caps.zoom.min) {
       zoomRow.hidden = false;
       const min = Math.max(100, Math.round(caps.zoom.min * 100));
@@ -710,9 +662,12 @@
   }
 
   async function startCamera(requestedFacing = facingMode) {
-    if (!initGL()) return;
+    if (!renderer.init()) {
+      say('WebGL unavailable — enable hardware acceleration or use Chrome/Safari');
+      return;
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      say('Camera requires HTTPS or localhost in a modern browser. Try the built-in demos or upload a video/photo.');
+      say('Camera requires https:// or localhost. Try a demo or upload a file.');
       return;
     }
     stopActiveSources();
@@ -720,25 +675,13 @@
     try {
       let stream;
       try {
-        // Request crisp Full HD stream first for maximum fog/night clarity
         stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-            frameRate: { ideal: 30, max: 60 }
-          },
+          video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 60 } },
           audio: false
         });
       } catch {
-        // Safe HD fallback if a phone camera rejects 1080p constraints
         stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30 }
-          },
+          video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
           audio: false
         });
       }
@@ -746,169 +689,97 @@
       video.srcObject = stream;
       video.loop = false;
       await video.play();
-      inspectCameraCapabilities(stream);
-      enterSession('camera', video, facingMode === 'environment' ? 'Live Rear Cam' : 'Live Front Cam');
+      inspectCamera(stream);
+      enterSession('camera', video, facingMode === 'environment' ? 'Rear Cam' : 'Front Cam');
       requestWakeLock();
-    } catch (err) {
-      console.warn('Camera error:', err);
-      say('Camera access unavailable or denied. Allow camera permission, or try the built-in Fog/Night demos.');
+    } catch {
+      say('Camera permission denied — allow access or try a built-in demo');
     }
   }
 
-  btnCamFlip.onclick = () => {
-    const next = facingMode === 'environment' ? 'user' : 'environment';
-    startCamera(next);
-  };
-
-  btnTorch.onclick = async () => {
-    if (!activeStream) return;
-    const track = activeStream.getVideoTracks()[0];
-    if (!track) return;
-    torchOn = !torchOn;
-    try {
-      await track.applyConstraints({ advanced: [{ torch: torchOn }] });
-      btnTorch.setAttribute('aria-pressed', torchOn ? 'true' : 'false');
-    } catch {
-      torchOn = false;
-      btnTorch.setAttribute('aria-pressed', 'false');
-      say('Torch is not supported on this camera lens.', 3000);
+  // ---------------- File Upload & Drag-and-Drop ----------------
+  function handleFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
+      say('Please drop a video or image file', 2400);
+      return;
     }
-  };
-
-  camZoom.oninput = async () => {
-    const z = Number(camZoom.value) / 100;
-    camZoomVal.textContent = z.toFixed(1) + '\u00d7';
-    if (!activeStream) return;
-    const track = activeStream.getVideoTracks()[0];
-    if (!track) return;
-    try {
-      await track.applyConstraints({ advanced: [{ zoom: z }] });
-    } catch { /* ignore unsupported zoom steps */ }
-  };
-
-  // ---------------- File Upload (Video / Image) ----------------
-  $('fileInput').onchange = (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = ''; // Allow re-selecting the exact same file
-    if (!file || !initGL()) return;
-
+    if (!renderer.init()) {
+      say('WebGL unavailable in this browser');
+      return;
+    }
     stopActiveSources();
     const url = URL.createObjectURL(file);
     activeObjectUrl = url;
-
     if (file.type.startsWith('image/')) {
       const img = new Image();
-      img.onload = () => {
-        enterSession('image', img, 'Photo: ' + file.name.slice(0, 22));
-      };
-      img.onerror = () => {
-        stopActiveSources();
-        say('Could not load that image file.');
-      };
+      img.onload = () => enterSession('image', img, file.name.slice(0, 20));
+      img.onerror = () => { stopActiveSources(); say('Could not read that image'); };
       img.src = url;
     } else {
       video.loop = true;
       video.src = url;
       video.play()
-        .then(() => enterSession('video', video, 'Video: ' + file.name.slice(0, 22)))
-        .catch(() => {
-          stopActiveSources();
-          say('This video format cannot be decoded by your browser.');
-        });
+        .then(() => enterSession('video', video, file.name.slice(0, 20)))
+        .catch(() => { stopActiveSources(); say('Unsupported video format'); });
     }
-  };
+  }
 
-  // ---------------- Built-in Synthetic Demos ----------------
+  let dragDepth = 0;
+  view.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.hidden = false;
+  });
+  view.addEventListener('dragover', (e) => e.preventDefault());
+  view.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropOverlay.hidden = true;
+  });
+  view.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropOverlay.hidden = true;
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+
+  // ---------------- Built-In Demos ----------------
   function startDemo(kind) {
-    if (!initGL()) return;
+    if (!renderer.init()) {
+      say('WebGL unavailable in this browser');
+      return;
+    }
     stopActiveSources();
     demo.setMode(kind);
-    const label =
-      kind === 'nightfog'
-        ? 'Demo: Winter Night Fog'
-        : kind === 'night'
-          ? 'Demo: Night Glare'
-          : 'Demo: Foggy Highway';
-    // Match manual mode cleanly if user is not on Auto
+    const label = kind === 'nightfog' ? 'Winter Night Fog' : kind === 'night' ? 'Night Glare' : 'Foggy Highway';
     if (prefs.mode !== 'a') {
       prefs.mode = kind === 'nightfog' ? '2' : kind === 'night' ? '1' : '0';
       syncControlUI();
     }
     const cDemo = demo.render(0.016);
     enterSession('demo', cDemo, label);
-    // Show helpful 50/50 split on demo start so before/after impact is instant
-    if (prefs.cmp === 0) {
-      prefs.cmp = 50;
-      syncControlUI();
-    }
+    prefs.cmp = 50;
+    syncControlUI();
   }
-
-  $('demoFog').onclick = () => startDemo('fog');
-  $('demoNight').onclick = () => startDemo('night');
-  $('demoNightFog').onclick = () => startDemo('nightfog');
-  $('go').onclick = () => { unlockAudio(); startCamera(facingMode); };
-  btnHome.onclick = goHome;
-  $('brandHome').onclick = (e) => {
-    if (sourceKind !== 'none') {
-      e.preventDefault();
-      goHome();
-    }
-  };
-
-  // ---------------- Media Playback Controls ----------------
-  mbPlay.onclick = () => {
-    if (sourceKind !== 'video') return;
-    if (video.paused) {
-      video.play().catch(() => {});
-      mbPlay.textContent = 'Pause';
-      mbPlay.setAttribute('aria-pressed', 'false');
-    } else {
-      video.pause();
-      mbPlay.textContent = 'Play';
-      mbPlay.setAttribute('aria-pressed', 'true');
-    }
-  };
-
-  mbLoop.onclick = () => {
-    video.loop = !video.loop;
-    mbLoop.setAttribute('aria-pressed', video.loop ? 'true' : 'false');
-  };
-
-  mbSeek.addEventListener('pointerdown', () => { seeking = true; });
-  mbSeek.addEventListener('pointerup', () => { seeking = false; });
-  mbSeek.oninput = () => {
-    if (sourceKind === 'video' && Number.isFinite(video.duration)) {
-      video.currentTime = (Number(mbSeek.value) / 1000) * video.duration;
-      needsStaticRender = true;
-    }
-  };
 
   // ---------------- Main Render Loop ----------------
   function loop(now) {
-    rafId = requestAnimationFrame(loop);
-    if (!gl || contextLost || !activeSrc || sourceKind === 'none') return;
+    requestAnimationFrame(loop);
+    if (!renderer.isReady() || !activeSrc || sourceKind === 'none') return;
 
     const dt = Math.min(0.1, Math.max(0.001, (now - lastFrameAt) / 1000));
     lastFrameAt = now;
 
-    // Advance synthetic animated demo
-    if (sourceKind === 'demo') {
-      demo.render(dt);
-    }
+    if (sourceKind === 'demo') demo.render(dt);
 
-    // Watchdog & duplicate-frame skip for live camera (saves huge GPU/battery on 60/90/120Hz phones!)
     if (sourceKind === 'camera') {
       if (video.currentTime !== lastVideoTime) {
         lastVideoTime = video.currentTime;
         lastVideoChangeAt = now;
-        if (!msgEl.hidden && msgEl.textContent.startsWith('Camera frozen')) say('');
       } else {
-        if (now - lastVideoChangeAt > 1200) {
-          say('Camera feed paused or frozen — keep eyes on the road.');
-        }
-        // Only re-render duplicate camera frame if user tweaked a slider/mode/theme
+        if (now - lastVideoChangeAt > 1200) say('Camera feed paused — watch the road');
         if (!needsStaticRender) {
-          // Still allow non-blocking AI box redraw while camera delivers next frame
           if (detector && detector.enabled && detector.status === 'ready') {
             detector.drawBoxes(hazardCanvas, prefs.mirror);
           }
@@ -917,7 +788,6 @@
       }
     }
 
-    // Skip redundant GPU uploads on static images / paused videos unless controls changed
     const isStatic = sourceKind === 'image' || (sourceKind === 'video' && video.paused);
     if (isStatic && !needsStaticRender) {
       if (detector && detector.enabled && detector.status === 'ready') {
@@ -932,85 +802,61 @@
     if (!srcW || !srcH) return;
 
     const t0 = performance.now();
-    // Keep crisp resolution even when AI is enabled (AI now runs off-GPU on WASM!)
     const maxW = sourceKind === 'camera' || sourceKind === 'video' ? RES_STEPS[resStepIdx] : 1920;
     const scale = Math.min(1, maxW / srcW);
-    const cw = Math.max(2, (srcW * scale) | 0);
-    const ch = Math.max(2, (srcH * scale) | 0);
+    curW = Math.max(2, (srcW * scale) | 0);
+    curH = Math.max(2, (srcH * scale) | 0);
 
-    if (canvas.width !== cw || canvas.height !== ch) {
-      canvas.width = cw;
-      canvas.height = ch;
-      gl.viewport(0, 0, cw, ch);
-      syncOverlayRect();
-    }
+    if (renderer.ensureSize(curW, curH)) syncOverlayRect();
 
-    // Run DCP/GuidedFilter/CLAHE analysis at ~9 Hz (saves CPU/heat on live feeds)
     if (frameCount === 0 || isStatic || now - lastAnalysisAt >= 110) {
       lastAnalysisAt = now;
       engine.analyse(activeSrc, prefs.mode, dt);
-      uploadAnalysisTextures();
+      renderer.uploadMaps(engine);
     }
     frameCount++;
 
-    gl.activeTexture(gl.TEXTURE0);
-    const upW = activeSrc.videoWidth || activeSrc.naturalWidth || activeSrc.width;
-    const upH = activeSrc.videoHeight || activeSrc.naturalHeight || activeSrc.height;
-    if (texImgW !== upW || texImgH !== upH) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, activeSrc);
-      texImgW = upW;
-      texImgH = upH;
-    } else {
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, activeSrc);
-    }
+    renderer.uploadSource(activeSrc, srcW, srcH);
 
-    // In Drive Mode, apply fully automatic tuning; in Lab Mode, obey user sliders
     const autoTune = uiMode === 'drive' ? engine.getAutoTuning() : null;
-    const effStrength = autoTune ? autoTune.strength : prefs.strength;
-    const effGlareCut = autoTune ? autoTune.glareCut : prefs.glareCut;
-    const effWarm = autoTune ? autoTune.warm : prefs.warm;
-    const effEdge = autoTune ? autoTune.edge : prefs.edge;
-    const effCmp = uiMode === 'drive' ? 0 : prefs.cmp;
+    const effStrength = peekingRaw ? 0 : (autoTune ? autoTune.strength : prefs.strength);
+    const effGlare = peekingRaw ? 0 : (autoTune ? autoTune.glareCut : prefs.glareCut);
+    const effWarm = peekingRaw ? 0 : (autoTune ? autoTune.warm : prefs.warm);
+    const effExp = peekingRaw ? 0 : (autoTune ? autoTune.exposure : prefs.exposure);
+    const effEdge = peekingRaw ? 0 : (autoTune ? autoTune.edge : prefs.edge);
+    const effCmp = uiMode === 'drive' ? (peekingRaw ? 1 : 0) : prefs.cmp / 100;
 
-    const themeRgb = (THEMES[prefs.theme] || THEMES.cyan).rgb;
-    gl.uniform2f(uniforms.uPx, 1 / cw, 1 / ch);
-    gl.uniform3fv(uniforms.uA, engine.A);
-    gl.uniform1f(uniforms.uDehaze, engine.dehazeBlend);
-    gl.uniform1f(uniforms.uNight, engine.nightBlend);
-    gl.uniform1f(uniforms.uStrength, effStrength / 100);
-    gl.uniform1f(uniforms.uGlareCut, effGlareCut / 100);
-    gl.uniform1f(uniforms.uWarm, effWarm / 100);
-    gl.uniform1f(uniforms.uExposure, (autoTune ? autoTune.exposure : prefs.exposure) / 100);
-    gl.uniform1f(uniforms.uEdge, effEdge / 100);
-    gl.uniform3f(uniforms.uEdgeColor, themeRgb[0], themeRgb[1], themeRgb[2]);
-    gl.uniform1f(uniforms.uCmp, effCmp / 100);
-    gl.uniform1f(uniforms.uCompareActive, effCmp > 0 && effCmp < 100 ? 1.0 : 0.0);
-    gl.uniform1f(uniforms.uMirror, prefs.mirror ? 1.0 : 0.0);
-
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    renderer.draw({
+      w: curW,
+      h: curH,
+      A: engine.A,
+      dehaze: engine.dehazeBlend,
+      night: engine.nightBlend,
+      strength: effStrength / 100,
+      glareCut: effGlare / 100,
+      warm: effWarm / 100,
+      exposure: effExp / 100,
+      edge: effEdge / 100,
+      edgeColor: (THEMES[activeThemeKey()] || THEMES.slate).rgb,
+      cmp: effCmp,
+      mirror: prefs.mirror
+    });
     needsStaticRender = false;
 
-    // Run non-blocking on-device AI hazard detector directly from activeSrc
-    // (ZERO WebGL readback stall, road-horizon crop, mirror-accurate box overlay!)
     if (detector && detector.enabled && detector.status === 'ready') {
-      detector.tick(activeSrc, now, {
-        isNight: engine.nightTarget === 1,
-        isFog: engine.dehazeTarget === 1
-      });
+      detector.tick(activeSrc, now, { isNight: engine.nightTarget === 1, isFog: engine.dehazeTarget === 1 });
       detector.drawBoxes(hazardCanvas, prefs.mirror);
     }
 
-    // Measure TRUE new-frame FPS & render time
     const renderMs = performance.now() - t0;
     msSmooth = msSmooth ? msSmooth * 0.85 + renderMs * 0.15 : renderMs;
-    const frameDelta = lastRenderedAt ? Math.max(0.001, (now - lastRenderedAt) / 1000) : dt;
+    const fDelta = lastRenderedAt ? Math.max(0.001, (now - lastRenderedAt) / 1000) : dt;
     lastRenderedAt = now;
-    const instFps = Math.min(120, 1 / frameDelta);
+    const instFps = Math.min(120, 1 / fDelta);
     fpsSmooth = fpsSmooth ? fpsSmooth * 0.88 + instFps * 0.12 : instFps;
 
-    // Adaptive resolution with automatic upscale recovery when GPU has headroom
-    const isLiveStream = sourceKind === 'camera' || (sourceKind === 'video' && !video.paused);
-    if (isLiveStream && frameCount > 12) {
+    const isLive = sourceKind === 'camera' || (sourceKind === 'video' && !video.paused);
+    if (isLive && frameCount > 12) {
       if (minFpsSeen === 0 || fpsSmooth < minFpsSeen) minFpsSeen = fpsSmooth;
       if (fpsSmooth < 18 && now - lastScaleChangeAt > 2500 && resStepIdx < RES_STEPS.length - 1) {
         resStepIdx++;
@@ -1028,7 +874,7 @@
       }
       if (fpsSmooth < 15) {
         if (!lowFpsSince) lowFpsSince = now;
-        if (now - lowFpsSince > 1500) lagWarning = true;
+        lagWarning = now - lowFpsSince > 1500;
       } else {
         lowFpsSince = 0;
         lagWarning = false;
@@ -1037,58 +883,50 @@
       lagWarning = false;
     }
 
-    // Update video scrubber
     if (sourceKind === 'video' && Number.isFinite(video.duration) && !seeking) {
       mbSeek.value = String(Math.round((video.currentTime / video.duration) * 1000));
       mbTime.textContent = formatTime(video.currentTime) + ' / ' + formatTime(video.duration);
     }
 
-    // Throttled HUD updates (~4 Hz for readability)
     if (now - lastHudUpdate > 240 || isStatic) {
       lastHudUpdate = now;
-      const modeText =
-        engine.modeTarget === 2 ? 'Night Fog' : engine.modeTarget === 1 ? 'Night' : 'Fog';
+      const modeText = engine.modeTarget === 2 ? 'Night Fog' : engine.modeTarget === 1 ? 'Night' : 'Fog';
       const hazePct = Math.round(engine.haze * 100);
       const glarePct = Math.round(engine.glare * 100);
-      const speedText = gpsSpeedKmh !== null ? gpsSpeedKmh + ' km/h' : 'Speed --';
+      const speedText = gpsSpeedKmh !== null ? gpsSpeedKmh + ' km/h' : '-- km/h';
+
+      // Auto Night-Safe Chrome (only when user hasn't manually forced a theme this session)
+      if (prefs.autoNightTheme && !themeManualOverride && sourceKind === 'camera') {
+        const want = engine.nightTarget === 1 ? 'red' : prefs.theme;
+        if (activeThemeKey() !== want) applyTheme(want, false);
+      }
 
       dbMode.textContent = modeText;
       dbVis.textContent = engine.visibility.label;
       dbSpeed.textContent = speedText;
-      dbSpeedWrap.hidden = false;
 
-      // Single big thumb-size Day / Night / Auto button (bottom-right)
-      if (prefs.mode === 'a') {
-        fabLabel.textContent = 'AUTO';
-        driveModeFab.className = 'is-auto';
-      } else if (prefs.mode === '0') {
-        fabLabel.textContent = 'DAY';
-        driveModeFab.className = 'is-day';
-      } else {
-        fabLabel.textContent = 'NIGHT';
-        driveModeFab.className = 'is-night';
-      }
+      $('statMode').textContent = modeText;
+      $('statVis').textContent = engine.visibility.label;
+      $('statHaze').textContent = hazePct + '%';
+      $('statGlare').textContent = glarePct + '%';
+      glarePill.classList.toggle('is-alert', engine.glareAlert);
+      $('statRange').textContent = speedText;
+      $('statReason').textContent = engine.autoReason;
+      qfFps.textContent = isStatic ? 'Static' : `${Math.round(fpsSmooth)} fps · ${curW}px`;
+      diagSummary.textContent = `${renderer.gpuName.slice(0, 26)} · ${curW}×${curH}`;
 
-      // Red warning strip priority:
-      // 1. SLOW DOWN (GPS speed vs visibility)
-      // 2. On-device AI hazard (ANIMAL ON ROAD / PERSON AHEAD / BIKE / TRUCK / BUS / VEHICLE)
-      // 3. Offline optical taillight fallback (VEHICLE AHEAD)
+      if (detector && detector.enabled && detector.status === 'ready') syncAiUI();
+
+      // Priority Alert Strip + Voice/Beep
       const speedWarn = engine.checkSpeedWarning(gpsSpeedKmh);
       const aiHazard = detector && detector.enabled ? detector.topHazard : null;
-      const alertText =
-        speedWarn ||
-        (aiHazard ? aiHazard.alert : '') ||
-        (engine.vehicleAhead ? 'VEHICLE AHEAD' : '');
+      const alertText = speedWarn || (aiHazard ? aiHazard.alert : '') || (engine.vehicleAhead ? 'VEHICLE AHEAD' : '');
       if (alertText) {
         alertStripText.textContent = alertText;
         alertStrip.hidden = false;
-        const urgent =
-          alertText === 'SLOW DOWN' ||
-          alertText === 'ANIMAL ON ROAD' ||
-          alertText === 'PERSON AHEAD' ||
-          (aiHazard && aiHazard.isUrgent);
+        const urgent = alertText === 'SLOW DOWN' || (aiHazard && aiHazard.isUrgent);
         if (alertText !== lastAlertText || uiMode === 'drive') {
-          playAlertBeep(urgent);
+          triggerAlertAudio(alertText, urgent);
         }
         lastAlertText = alertText;
       } else {
@@ -1096,285 +934,279 @@
         lastAlertText = '';
       }
 
-            // Full Lab cards (driver-meaningful; no developer timing in driving context)
-      $('statVis').textContent = engine.visibility.label;
-      $('statHaze').textContent = (engine.visibility.detail || '') + (engine.visibility.detail ? ' | ' : '') + 'Haze ' + hazePct + '%';
-      $('statMode').textContent = modeText;
-      $('statReason').textContent = engine.autoReason;
-
-      $('statGlare').textContent = glarePct > 42 ? 'High' : glarePct > 18 ? 'Mod' : 'Low';
-      $('statGlarePct').textContent = glarePct + '%';
-      glarePill.classList.toggle('is-alert', engine.glareAlert);
-
-      $('statRangeLabel').textContent = 'Speed';
-      $('statRange').textContent = gpsSpeedKmh !== null ? speedText : '--';
-      $('statSpeedSub').textContent = gpsSpeedKmh !== null ? 'GPS on' : 'GPS off';
-
-      const minNote = minFpsSeen > 0 && !isStatic ? ' (min ' + Math.round(minFpsSeen) + ')' : '';
-      qfFps.hidden = isStatic;
-      qfFps.textContent = isStatic ? '' : `${Math.round(fpsSmooth)} fps${minNote} · ${cw}px`;
-
-      glareBanner.hidden = !engine.glareAlert;
       lagBanner.hidden = !lagWarning;
-      if (lagWarning) {
-        lagBanner.textContent = `Low FPS (${Math.round(fpsSmooth)} fps) - frame delay. Look at the road.`;
-      }
+      if (lagWarning) lagBanner.textContent = `Low FPS (${Math.round(fpsSmooth)}) — look directly at the road`;
     }
   }
 
-  // ---------------- Interactive Draggable Compare Wipe ----------------
+  // ---------------- Hold-to-Peek Raw Original (Drive Mode) ----------------
+  function startPeek(e) {
+    if (uiMode !== 'drive' || sourceKind === 'none') return;
+    if (e.target.closest('button')) return;
+    peekingRaw = true;
+    rawBadge.hidden = false;
+    needsStaticRender = true;
+  }
+  function endPeek() {
+    if (!peekingRaw) return;
+    peekingRaw = false;
+    rawBadge.hidden = true;
+    needsStaticRender = true;
+  }
+  view.addEventListener('pointerdown', startPeek);
+  window.addEventListener('pointerup', endPeek);
+  window.addEventListener('pointercancel', endPeek);
+
+  // ---------------- Studio Compare Wipe with Magnetic Snap ----------------
   let draggingWipe = false;
-  function updateWipeFromClientX(clientX) {
+  function updateWipe(clientX) {
     const rect = compareLayer.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = Math.max(0, Math.min(100, Math.round(((clientX - rect.left) / rect.width) * 100)));
+    if (!rect.width) return;
+    let pct = Math.max(0, Math.min(100, Math.round(((clientX - rect.left) / rect.width) * 100)));
+    if (Math.abs(pct - 50) <= 3) pct = 50;
+    else if (pct <= 2) pct = 0;
+    else if (pct >= 98) pct = 100;
     prefs.cmp = pct;
     syncControlUI();
     savePrefs();
   }
-
   compareLayer.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#quickFloat')) return;
     draggingWipe = true;
     compareLayer.setPointerCapture(e.pointerId);
-    updateWipeFromClientX(e.clientX);
+    updateWipe(e.clientX);
   });
-
   compareLayer.addEventListener('pointermove', (e) => {
-    if (!draggingWipe) return;
-    updateWipeFromClientX(e.clientX);
+    if (draggingWipe) updateWipe(e.clientX);
   });
-
   compareLayer.addEventListener('pointerup', (e) => {
     draggingWipe = false;
     try { compareLayer.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
   });
-
   compareLayer.addEventListener('pointercancel', () => { draggingWipe = false; });
 
-  compareLayer.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') {
-      prefs.cmp = Math.max(0, prefs.cmp - 5);
-      syncControlUI();
-      savePrefs();
-    } else if (e.key === 'ArrowRight') {
-      prefs.cmp = Math.min(100, prefs.cmp + 5);
-      syncControlUI();
-      savePrefs();
-    }
-  });
-
-  // ---------------- Snapshot Capture (PNG) ----------------
+  // ---------------- Snapshot PNG Export ----------------
   function captureSnapshot() {
-    if (!gl || !activeSrc || sourceKind === 'none') return;
+    if (!renderer.isReady() || !activeSrc || sourceKind === 'none') return;
     const w = canvas.width;
     const h = canvas.height;
-    const sideBySide = !!snapSideBySide.checked;
+    const sbs = !!snapSideBySide.checked;
+    const accentHex = (THEMES[activeThemeKey()] || THEMES.slate).hex;
 
     const out = document.createElement('canvas');
-    out.width = sideBySide ? w * 2 : w;
-    out.height = h + 42; // Room for clean telemetry footer bar
+    out.width = sbs ? w * 2 : w;
+    out.height = h + 44;
     const ctx = out.getContext('2d');
-
-    ctx.fillStyle = '#040911';
+    ctx.fillStyle = '#070b10';
     ctx.fillRect(0, 0, out.width, out.height);
 
-    // Ensure latest frame is drawn synchronously right before readback (works with preserveDrawingBuffer: false)
-    const themeHex = (THEMES[prefs.theme] || THEMES.cyan).hex;
-    if (sideBySide) {
+    if (sbs) {
       const prevCmp = prefs.cmp;
       ctx.save();
-      if (prefs.mirror) {
-        ctx.translate(w, 0);
-        ctx.scale(-1, 1);
-      }
+      if (prefs.mirror) { ctx.translate(w, 0); ctx.scale(-1, 1); }
       ctx.drawImage(activeSrc, 0, 0, w, h);
       ctx.restore();
-      prefs.cmp = 0;
-      renderSingleImmediate();
+      renderer.redrawSplitOnly(0, (THEMES[activeThemeKey()] || THEMES.slate).rgb);
       ctx.drawImage(canvas, w, 0, w, h);
-      if (detector && detector.enabled && hazardCanvas && hazardCanvas.width > 0) {
-        ctx.drawImage(hazardCanvas, w, 0, w, h);
-      }
-      prefs.cmp = prevCmp;
-      renderSingleImmediate();
-
-      // Divider & labels
-      ctx.fillStyle = themeHex;
+      if (detector && detector.enabled && hazardCanvas.width > 0) ctx.drawImage(hazardCanvas, w, 0, w, h);
+      renderer.redrawSplitOnly(prevCmp / 100, (THEMES[activeThemeKey()] || THEMES.slate).rgb);
+      ctx.fillStyle = accentHex;
       ctx.fillRect(w - 1, 0, 2, h);
-      drawBadge(ctx, 'ORIGINAL', 14, 14, '#e9f7ff', 'rgba(4,9,17,0.78)');
-      drawBadge(ctx, 'CLEARWAY PRO', w + 14, 14, themeHex, 'rgba(4,9,17,0.78)');
     } else {
-      renderSingleImmediate();
+      renderer.redrawSplitOnly(prefs.cmp / 100, (THEMES[activeThemeKey()] || THEMES.slate).rgb);
       ctx.drawImage(canvas, 0, 0, w, h);
-      if (detector && detector.enabled && hazardCanvas && hazardCanvas.width > 0) {
-        ctx.drawImage(hazardCanvas, 0, 0, w, h);
-      }
+      if (detector && detector.enabled && hazardCanvas.width > 0) ctx.drawImage(hazardCanvas, 0, 0, w, h);
     }
 
-    // Stamp bar
-    ctx.fillStyle = '#081320';
-    ctx.fillRect(0, h, out.width, 42);
-    ctx.fillStyle = '#ebf6ff';
-    ctx.font = '600 16px "Chakra Petch", system-ui, sans-serif';
-    const modeName =
-      engine.modeTarget === 2
-        ? 'Winter Night Fog'
-        : engine.modeTarget === 1
-          ? 'Night Anti-Glare'
-          : 'Fog Dehaze';
-    const stamp = `ClearWay Pro  ·  ${modeName}  ·  ${engine.visibility.label}  ·  Haze ${Math.round(engine.haze * 100)}%  ·  ${new Date().toLocaleString()}`;
-    ctx.fillText(stamp, 16, h + 27);
+    ctx.fillStyle = '#0c121a';
+    ctx.fillRect(0, h, out.width, 44);
+    ctx.fillStyle = '#eff4f9';
+    ctx.font = '600 15px "Space Grotesk", system-ui, sans-serif';
+    const modeName = engine.modeTarget === 2 ? 'Winter Night Fog' : engine.modeTarget === 1 ? 'Night' : 'Fog';
+    ctx.fillText(`ClearWay v3  ·  ${modeName}  ·  Vis ${engine.visibility.label}  ·  ${new Date().toLocaleString()}`, 16, h + 28);
 
     const a = document.createElement('a');
     a.href = out.toDataURL('image/png');
-    const fileTag = engine.modeTarget === 2 ? 'night-fog' : engine.modeTarget === 1 ? 'night' : 'fog';
-    a.download = `clearway-${fileTag}-${Date.now()}.png`;
+    a.download = `clearway-${modeName.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}.png`;
     a.click();
-    say('Snapshot saved as PNG.', 2600);
+    say('Snapshot saved', 2200);
   }
 
-  function drawBadge(ctx, text, x, y, fg, bg) {
-    ctx.font = '700 14px "Chakra Petch", system-ui, sans-serif';
-    const tw = ctx.measureText(text).width;
-    ctx.fillStyle = bg;
-    ctx.fillRect(x, y, tw + 16, 26);
-    ctx.fillStyle = fg;
-    ctx.fillText(text, x + 8, y + 18);
+  // ---------------- Copy Diagnostic Report ----------------
+  async function copyDiagnostics() {
+    const report = [
+      'ClearWay v3 Diagnostic Report',
+      `Resolution: ${curW}x${curH}`,
+      `FPS: ${Math.round(fpsSmooth)} (min ${Math.round(minFpsSeen)}) | Render: ${msSmooth.toFixed(1)} ms`,
+      `Mode: ${engine.modeTarget} | Haze: ${Math.round(engine.haze * 100)}% | Glare: ${Math.round(engine.glare * 100)}%`,
+      `AI: ${detector ? `${detector.status} (${detector.backend}, ${detector.quality}, ${Math.round(detector.lastInferMs)}ms)` : 'n/a'}`,
+      `GPU: ${renderer.gpuName}`
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(report);
+      say('Diagnostic report copied', 2200);
+    } catch {
+      say(report.split('\n')[2], 3200);
+    }
   }
 
-  function renderSingleImmediate() {
-    if (!gl || !activeSrc) return;
-    const themeRgb = (THEMES[prefs.theme] || THEMES.cyan).rgb;
-    gl.uniform1f(uniforms.uCmp, prefs.cmp / 100);
-    gl.uniform1f(uniforms.uCompareActive, prefs.cmp > 0 && prefs.cmp < 100 ? 1.0 : 0.0);
-    gl.uniform3f(uniforms.uEdgeColor, themeRgb[0], themeRgb[1], themeRgb[2]);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
+  // ---------------- Wire Controls ----------------
+  $('go').onclick = () => { unlockAudio(); startCamera(facingMode); };
+  $('fileInput').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; handleFile(f); };
+  $('demoFog').onclick = () => startDemo('fog');
+  $('demoNight').onclick = () => startDemo('night');
+  $('demoNightFog').onclick = () => startDemo('nightfog');
 
-  // ---------------- Wire Controls & Listeners ----------------
-  document.querySelectorAll('[data-theme-set]').forEach((btn) => {
-    btn.onclick = () => applyTheme(btn.dataset.themeSet);
+  btnHome.onclick = goHome;
+  btnDriveExit.onclick = goHome;
+  horizonGuide.onclick = () => { horizonGuide.hidden = true; };
+  $('brandHome').onclick = (e) => { if (sourceKind !== 'none') { e.preventDefault(); goHome(); } };
+
+  document.querySelectorAll('[data-theme-set]').forEach((b) => {
+    b.onclick = () => applyTheme(b.dataset.themeSet, true);
   });
-
-  document.querySelectorAll('[data-ui-set]').forEach((btn) => {
-    btn.onclick = () => setUiMode(btn.dataset.uiSet);
+  document.querySelectorAll('[data-ui-set]').forEach((b) => {
+    b.onclick = () => setUiMode(b.dataset.uiSet);
   });
-
-  // One big thumb-size bottom-right button: cycles AUTO -> DAY -> NIGHT (with Night Fog dehaze)
-  driveModeFab.onclick = () => {
-    unlockAudio();
-    if (prefs.mode === 'a') prefs.mode = '0';      // DAY (fog dehaze)
-    else if (prefs.mode === '0') prefs.mode = '2'; // NIGHT (shadow lift + glare + night fog dehaze)
-    else prefs.mode = 'a';                         // AUTO
-    syncControlUI();
-    savePrefs();
-  };
-
-  if (btnDriveExit) btnDriveExit.onclick = goHome;
-  btnDriveAi.onclick = toggleAi;
-  qfAi.onclick = toggleAi;
-  if (btnAiQuality) {
-    btnAiQuality.onclick = async () => {
+  document.querySelectorAll('.tab-btn').forEach((b) => {
+    b.onclick = () => setTab(b.dataset.tab);
+  });
+  document.querySelectorAll('[data-m]').forEach((b) => {
+    b.onclick = () => { prefs.mode = b.dataset.m; syncControlUI(); savePrefs(); };
+  });
+  document.querySelectorAll('[data-cmp]').forEach((b) => {
+    b.onclick = () => { prefs.cmp = Number(b.dataset.cmp); syncControlUI(); savePrefs(); };
+  });
+  document.querySelectorAll('[data-cls]').forEach((b) => {
+    b.onclick = () => {
       if (!detector) return;
-      const next = detector.quality === 'accurate' ? 'fast' : 'accurate';
-      say(next === 'accurate' ? 'Switching to Accurate AI model…' : 'Switching to Fast AI model…', 2400);
-      await detector.setQuality(next);
-      syncAiButtons();
-    };
-  }
-  btnDriveGps.onclick = () => { unlockAudio(); toggleGps(); };
-  btnDriveBeep.onclick = () => {
-    unlockAudio();
-    beepEnabled = !beepEnabled;
-    btnDriveBeep.setAttribute('aria-pressed', beepEnabled ? 'true' : 'false');
-    say(beepEnabled ? 'Warning beep ON' : 'Warning beep muted', 1600);
-  };
-  btnDriveToLab.onclick = () => setUiMode('lab');
-
-  document.querySelectorAll('[data-m]').forEach((btn) => {
-    btn.onclick = () => {
-      prefs.mode = btn.dataset.m;
-      syncControlUI();
-      savePrefs();
+      const g = b.dataset.cls;
+      const next = b.getAttribute('aria-pressed') !== 'true';
+      b.setAttribute('aria-pressed', next ? 'true' : 'false');
+      detector.setGroupEnabled(g, next);
     };
   });
 
-  document.querySelectorAll('[data-cmp]').forEach((btn) => {
-    btn.onclick = () => {
-      prefs.cmp = Number(btn.dataset.cmp);
-      syncControlUI();
-      savePrefs();
-    };
-  });
-
-  const bindSlider = (el, key) => {
+  const bindRange = (el, key, after) => {
     el.oninput = () => {
       prefs[key] = Number(el.value);
       syncControlUI();
       savePrefs();
+      if (after) after(prefs[key]);
     };
   };
+  bindRange(slStrength, 'strength');
+  bindRange(slCmp, 'cmp');
+  bindRange(slGlare, 'glareCut');
+  bindRange(slWarm, 'warm');
+  bindRange(slExposure, 'exposure');
+  bindRange(slEdge, 'edge');
+  bindRange(slAiSens, 'aiSens', (v) => { if (detector) detector.setSensitivity(v / 100); });
 
-  bindSlider(slStrength, 'strength');
-  bindSlider(slCmp, 'cmp');
-  bindSlider(slGlare, 'glareCut');
-  bindSlider(slWarm, 'warm');
-  bindSlider(slExposure, 'exposure');
-  bindSlider(slEdge, 'edge');
+  snapSideBySide.onchange = () => { prefs.snapSideBySide = snapSideBySide.checked; savePrefs(); };
 
-  snapSideBySide.onchange = () => {
-    prefs.snapSideBySide = snapSideBySide.checked;
-    savePrefs();
-  };
-
-  btnTune.onclick = () => {
-    const open = tuneDrawer.hidden;
-    tuneDrawer.hidden = !open;
-    btnTune.setAttribute('aria-expanded', open ? 'true' : 'false');
-    btnTune.innerHTML = open ? 'Tune &#x25B4;' : 'Tune &#x25BE;';
-    requestAnimationFrame(syncOverlayRect);
-  };
-
-  btnReset.onclick = () => {
-    const themeKeep = prefs.theme;
-    prefs = Object.assign({}, DEFAULTS, { theme: themeKeep });
-    syncControlUI();
-    savePrefs();
-    say('Controls reset to defaults.', 2000);
-  };
-
-  qfCompare.onclick = () => {
-    prefs.cmp = prefs.cmp === 50 ? 0 : 50;
+  driveModeFab.onclick = () => {
+    unlockAudio();
+    prefs.mode = prefs.mode === 'a' ? '0' : prefs.mode === '0' ? '2' : 'a';
     syncControlUI();
     savePrefs();
   };
+  btnDriveAi.onclick = toggleAi;
+  qfAi.onclick = toggleAi;
+  btnDriveGps.onclick = toggleGps;
+  btnDriveToLab.onclick = () => setUiMode('lab');
 
-  qfEdge.onclick = () => {
-    prefs.edge = prefs.edge > 0 ? 0 : 65;
-    syncControlUI();
+  btnDriveAudio.onclick = () => {
+    unlockAudio();
+    const order = ['voice', 'beep', 'mute'];
+    prefs.audioMode = order[(order.indexOf(prefs.audioMode) + 1) % order.length];
+    syncAudioUI();
     savePrefs();
+    say(`Alerts: ${prefs.audioMode.toUpperCase()}`, 1400);
   };
 
-  qfMirror.onclick = () => {
-    prefs.mirror = !prefs.mirror;
-    syncControlUI();
-    savePrefs();
+  btnAiQuality.onclick = async () => {
+    if (!detector) return;
+    const next = detector.quality === 'accurate' ? 'fast' : 'accurate';
+    say(next === 'accurate' ? 'Switching to accurate model…' : 'Switching to fast model…', 2000);
+    await detector.setQuality(next);
+    syncAiUI();
   };
 
   qfSnap.onclick = captureSnapshot;
+  qfMirror.onclick = () => { prefs.mirror = !prefs.mirror; syncControlUI(); savePrefs(); };
+  qfEdge.onclick = () => { prefs.edge = prefs.edge > 0 ? 0 : 60; syncControlUI(); savePrefs(); };
+  btnAutoNight.onclick = () => {
+    prefs.autoNightTheme = !prefs.autoNightTheme;
+    themeManualOverride = false;
+    syncControlUI();
+    savePrefs();
+    say(prefs.autoNightTheme ? 'Auto night-safe theme ON' : 'Auto night-safe theme OFF', 1800);
+  };
+  btnCopyDiag.onclick = copyDiagnostics;
 
-  btnFullscreen.onclick = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+  $('btnReset').onclick = () => {
+    const tKeep = prefs.theme;
+    prefs = Object.assign({}, DEFAULTS, { theme: tKeep });
+    if (detector) detector.setSensitivity(prefs.aiSens / 100);
+    syncControlUI();
+    savePrefs();
+    say('Controls reset', 1600);
+  };
+
+  btnCamFlip.onclick = () => startCamera(facingMode === 'environment' ? 'user' : 'environment');
+  btnTorch.onclick = async () => {
+    if (!activeStream) return;
+    const track = activeStream.getVideoTracks()[0];
+    if (!track) return;
+    torchOn = !torchOn;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+      btnTorch.setAttribute('aria-pressed', torchOn ? 'true' : 'false');
+    } catch {
+      torchOn = false;
+      btnTorch.setAttribute('aria-pressed', 'false');
+      say('Torch unsupported on this lens', 2200);
+    }
+  };
+  camZoom.oninput = async () => {
+    const z = Number(camZoom.value) / 100;
+    camZoomVal.textContent = z.toFixed(1) + '\u00d7';
+    if (!activeStream) return;
+    const track = activeStream.getVideoTracks()[0];
+    if (track) track.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {});
+  };
+
+  mbPlay.onclick = () => {
+    if (sourceKind !== 'video') return;
+    if (video.paused) {
+      video.play().catch(() => {});
+      mbPlay.textContent = 'Pause';
+      mbPlay.setAttribute('aria-pressed', 'false');
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      video.pause();
+      mbPlay.textContent = 'Play';
+      mbPlay.setAttribute('aria-pressed', 'true');
+    }
+  };
+  mbLoop.onclick = () => {
+    video.loop = !video.loop;
+    mbLoop.setAttribute('aria-pressed', video.loop ? 'true' : 'false');
+  };
+  mbSeek.addEventListener('pointerdown', () => { seeking = true; });
+  mbSeek.addEventListener('pointerup', () => { seeking = false; });
+  mbSeek.oninput = () => {
+    if (sourceKind === 'video' && Number.isFinite(video.duration)) {
+      video.currentTime = (Number(mbSeek.value) / 1000) * video.duration;
+      needsStaticRender = true;
     }
   };
 
+  btnFullscreen.onclick = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  };
   document.addEventListener('fullscreenchange', () => {
     btnFullscreen.setAttribute('aria-pressed', document.fullscreenElement ? 'true' : 'false');
-    btnFullscreen.textContent = document.fullscreenElement ? 'Exit' : 'Full';
     setTimeout(syncOverlayRect, 60);
   });
 
@@ -1387,10 +1219,8 @@
 
   // Keyboard Shortcuts
   document.addEventListener('keydown', (e) => {
-    const tag = e.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-
     const k = e.key.toLowerCase();
     if (k === 'm') {
       const order = ['a', '0', '1', '2'];
@@ -1398,7 +1228,9 @@
       syncControlUI();
       savePrefs();
     } else if (k === 'c') {
-      qfCompare.click();
+      prefs.cmp = prefs.cmp === 50 ? 0 : 50;
+      syncControlUI();
+      savePrefs();
     } else if (k === 'e') {
       qfEdge.click();
     } else if (k === 'h') {
@@ -1407,8 +1239,8 @@
       e.preventDefault();
       captureSnapshot();
     } else if (k === 't') {
-      const order = ['cyan', 'amber', 'red'];
-      applyTheme(order[(order.indexOf(prefs.theme) + 1) % order.length]);
+      const order = ['slate', 'amber', 'red'];
+      applyTheme(order[(order.indexOf(activeThemeKey()) + 1) % order.length], true);
     } else if (k === 'f') {
       btnFullscreen.click();
     } else if (k === ' ' && sourceKind === 'video') {
@@ -1417,8 +1249,29 @@
     }
   });
 
-  // ---------------- Boot ----------------
-  applyTheme(prefs.theme);
+  // PWA Service Worker & Install Prompt
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    btnInstall.hidden = false;
+  });
+  btnInstall.onclick = async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    try { await deferredInstall.userChoice; } catch { /* ignore */ }
+    deferredInstall = null;
+    btnInstall.hidden = true;
+  };
+
+  // Boot
+  applyTheme(prefs.theme, false);
   syncControlUI();
+  syncAiUI();
   setUiMode('drive');
+  setTab('modes');
 })();

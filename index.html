@@ -1,395 +1,553 @@
 <!doctype html>
-<html lang="en" data-theme="cyan">
+<html lang="en" data-theme="slate">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ClearWay — Pro Fog Dehaze &amp; Night Anti-Glare HUD</title>
-  <meta name="description" content="100% on-device WebGL camera companion for foggy days and night driving: adaptive DCP dehazing, anti-glare night lift, edge/lane assist, low-lux cockpit themes, and safety guidelines.">
-  <meta name="theme-color" content="#040911">
+  <title>ClearWay — Fog &amp; Night Driving Vision</title>
+  <meta name="description" content="Calm, 100% on-device WebGL visibility companion for foggy days, night glare, and winter night fog — with optional offline AI hazard alerts and driving safety guidelines.">
+  <meta name="theme-color" content="#070b10">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='26' fill='%23050d18'/%3E%3Cpath d='M24 92 L50 30 H78 L104 92' fill='none' stroke='%233df2ff' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M64 38 V88' stroke='%233df2ff' stroke-width='6' stroke-dasharray='8 10' stroke-linecap='round'/%3E%3Ccircle cx='64' cy='26' r='6' fill='%23ffb23e'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='26' fill='%230d141d'/%3E%3Cpath d='M28 94 L52 34 H76 L100 94' fill='none' stroke='%234dd0e1' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M64 42 V88' stroke='%234dd0e1' stroke-width='5' stroke-dasharray='8 10' stroke-linecap='round'/%3E%3Ccircle cx='64' cy='24' r='6' fill='%23ffb454'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Persistent Cockpit Top Bar -->
+  <!-- Crisp Inline SVG Icon Sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></symbol>
+      <symbol id="i-ai" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/></symbol>
+      <symbol id="i-gps" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></symbol>
+      <symbol id="i-voice" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+      <symbol id="i-beep" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M16 9a3.5 3.5 0 0 1 0 6"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m22 9-6 6m0-6 6 6"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8M4 12h16"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+      <symbol id="i-fog" viewBox="0 0 24 24"><path d="M6 12h12M3 16h14M7 20h10M7.5 8a4.5 4.5 0 0 1 8.8-1A3.5 3.5 0 0 1 19 10"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="5"/><path d="m10 12 1.5 1.5L14.5 10"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 2v20"/></symbol>
+      <symbol id="i-flip" viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></symbol>
+      <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></symbol>
+      <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18M8 7l-5 5 5 5V7Zm8 0 5 5-5 5V7Z"/></symbol>
+      <symbol id="i-snap" viewBox="0 0 24 24"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13.5" r="3"/></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6.5V12c0 4.8 3.4 8.3 8 9.5 4.6-1.2 8-4.7 8-9.5V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5m0 3.2v.1"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z"/><path d="M4 19a2.5 2.5 0 0 1 2.5-2.5H20"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-install" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M4 19h16"/></symbol>
+      <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.4 2.4-2.8-2.8 2.2-2.6Z"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Minimal Automotive Top Bar -->
   <header id="topbar">
     <a class="brand" href="#top" id="brandHome" aria-label="ClearWay Home">
-      <svg class="brand-mark" viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
-        <rect width="36" height="36" rx="8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.5"/>
-        <path d="M7 27 L14.5 9 H21.5 L29 27" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M18 11.5 V25.5" stroke="currentColor" stroke-width="1.8" stroke-dasharray="2.5 3" stroke-linecap="round"/>
-        <circle cx="18" cy="7" r="2" fill="var(--warn)"/>
+      <svg class="brand-mark" viewBox="0 0 36 36" width="26" height="26" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="var(--accent-soft)" stroke="var(--line-strong)" stroke-width="1"/>
+        <path d="M8 26 L14.5 10 H21.5 L28 26" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18 12.5 V24.5" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="2.5 3" stroke-linecap="round"/>
+        <circle cx="18" cy="7.5" r="2" fill="var(--amber)"/>
       </svg>
-      <span class="brand-text">ClearWay<span class="brand-badge">PRO</span></span>
+      <span class="brand-text">ClearWay</span>
     </a>
 
-    <div class="top-status" id="topStatus" hidden>
-      <span class="live-dot" id="liveDot" aria-hidden="true"></span>
-      <span id="sourceLabel">Standby</span>
+    <!-- Appears only during an active camera/demo/media session -->
+    <div class="seg-switch" id="viewSwitcher" role="group" aria-label="View mode" hidden>
+      <button type="button" class="seg-btn" data-ui-set="drive" aria-pressed="true">Drive</button>
+      <button type="button" class="seg-btn" data-ui-set="lab" aria-pressed="false">Studio</button>
     </div>
 
     <div class="top-actions">
-      <div class="view-switcher" id="viewSwitcher" role="group" aria-label="Interface mode" hidden>
-        <button type="button" class="view-btn" data-ui-set="drive" title="Full-screen Driving Mode (zero clutter)" aria-pressed="true">Drive</button>
-        <button type="button" class="view-btn" data-ui-set="lab" title="Test / Demo Mode (split, edges, mirror, snap, stats)" aria-pressed="false">Test / Demo</button>
+      <button type="button" class="icon-chip" id="btnInstall" hidden title="Install ClearWay as an app">
+        <svg class="ic"><use href="#i-install"/></svg><span class="hide-sm">Install</span>
+      </button>
+      <div class="theme-dots" role="group" aria-label="Cockpit theme">
+        <button type="button" class="t-dot t-slate" data-theme-set="slate" aria-pressed="true" title="Slate Ice (Day / Fog)"></button>
+        <button type="button" class="t-dot t-amber" data-theme-set="amber" aria-pressed="false" title="Warm Amber (Dusk)"></button>
+        <button type="button" class="t-dot t-red" data-theme-set="red" aria-pressed="false" title="Cockpit Red (Night-Safe)"></button>
       </div>
-      <div class="theme-switcher" role="group" aria-label="HUD color theme">
-        <button type="button" class="theme-btn" data-theme-set="cyan" title="Cyan HUD (Day / Fog)" aria-pressed="true">
-          <span class="swatch swatch-cyan"></span><span class="hide-xs">Cyan</span>
-        </button>
-        <button type="button" class="theme-btn" data-theme-set="amber" title="Amber Low-Lux Theme" aria-pressed="false">
-          <span class="swatch swatch-amber"></span><span class="hide-xs">Amber</span>
-        </button>
-        <button type="button" class="theme-btn" data-theme-set="red" title="Red Night-Safe Theme" aria-pressed="false">
-          <span class="swatch swatch-red"></span><span class="hide-xs">Red</span>
-        </button>
-      </div>
-      <button type="button" class="icon-btn" id="btnHome" title="Return to Start Screen" hidden>Home</button>
-      <button type="button" class="icon-btn" id="btnFullscreen" title="Toggle Fullscreen (F)" aria-pressed="false">Full</button>
-      <a class="icon-btn ghost-link" href="#guidelines" title="Driving &amp; Safety Guidelines">Guide</a>
+      <a class="icon-chip ghost" href="#guidelines" title="Safety Guidelines">
+        <svg class="ic"><use href="#i-book"/></svg><span class="hide-sm">Guide</span>
+      </a>
     </div>
   </header>
 
-  <!-- Main Viewport Stage -->
+  <!-- Main Stage -->
   <section id="stage-wrap" class="ui-drive">
+    <!-- Studio Mode Hairline Status Ribbon (above video — ZERO overlap!) -->
+    <div id="studioRibbon" hidden>
+      <span class="sr-live"><i class="live-dot" id="liveDot"></i><span id="sourceLabel">Standby</span></span>
+      <div class="sr-metrics">
+        <span class="sr-item"><b>Mode</b> <span id="statMode">Fog</span></span>
+        <span class="sr-item"><b>Visibility</b> <span id="statVis">Good</span></span>
+        <span class="sr-item"><b>Haze</b> <span id="statHaze">0%</span></span>
+        <span class="sr-item" id="glarePill"><b>Glare</b> <span id="statGlare">0%</span></span>
+        <span class="sr-item" id="speedRibbonItem"><b>Speed</b> <span id="statRange">--</span></span>
+        <span class="sr-item sr-dev" id="qfFps">-- fps</span>
+      </div>
+      <button type="button" class="sr-close" id="btnHome" title="Return to home">Exit</button>
+    </div>
+
+    <!-- Main Viewport -->
     <main id="view">
-      <canvas id="c" aria-label="ClearWay processed video view"></canvas>
+      <canvas id="c" aria-label="ClearWay processed camera view"></canvas>
 
-      <!-- Dynamically positioned overlay aligned to exact rendered canvas rectangle -->
-      <div id="canvasOverlay" hidden>
-        <canvas id="hazardCanvas" aria-hidden="true"></canvas>
-        <div id="hudBrackets" aria-hidden="true"></div>
-
-        <!-- Driving Mode: Single Slim Top Bar (nothing else covering the road) -->
-        <div id="driveBar" aria-live="polite">
-          <b id="dbMode">Night Fog</b>
-          <span class="db-sep" aria-hidden="true">&bull;</span>
-          <span>Vis <b id="dbVis">Good</b></span>
-          <span class="db-sep" aria-hidden="true">&bull;</span>
-          <span id="dbSpeedWrap"><b id="dbSpeed">-- km/h</b></span>
-        </div>
-
-        <!-- Subtle Drive-mode exit button (top-left corner) -->
-        <button type="button" id="btnDriveExit" class="dc-exit" aria-label="Exit driving view" title="Return to home screen" hidden>&larr;</button>
-
-        <!-- Warning Strip: Appears ONLY when needed (VEHICLE AHEAD / SLOW DOWN + beep) -->
-        <div id="alertStrip" class="alert-danger" role="alert" aria-live="assertive" hidden>
-          <span class="alert-icon" aria-hidden="true">!</span>
-          <span id="alertStripText">SLOW DOWN</span>
-        </div>
-
-        <!-- Low-FPS Safety Lag Warning (shown ONLY if live video drops <15 fps) -->
-        <div id="lagBanner" role="alert" hidden>
-          Low FPS — frame delay! Look directly at the road.
-        </div>
-
-        <!-- Driving Mode: compact mode button bottom-right (no overlap) -->
-        <button type="button" id="driveModeFab" aria-label="Switch driving mode: Auto, Day, Night" hidden>
-          <span id="fabLabel">AUTO</span>
-        </button>
-
-        <!-- Driving Mode: compact control pills bottom-left -->
-        <div id="driveCornerTools" aria-label="Driving controls" hidden>
-          <button type="button" class="dc-btn" id="btnDriveAi" aria-pressed="false" title="Enable on-device AI detection (animals, bikes, people, cars, trucks)"><span class="dc-dot" aria-hidden="true"></span>AI</button>
-          <button type="button" class="dc-btn" id="btnDriveGps" aria-pressed="false" title="Toggle on-device GPS speed"><span class="dc-dot" aria-hidden="true"></span>GPS</button>
-          <button type="button" class="dc-btn" id="btnDriveBeep" aria-pressed="true" title="Toggle warning beep"><span class="dc-dot" aria-hidden="true"></span>Beep</button>
-          <button type="button" class="dc-btn dc-btn-muted" id="btnDriveToLab" title="Switch to Test / Demo mode">Test</button>
-        </div>
-
-        <!-- Full Telemetry Strip (shown ONLY in Lab / Compare View) -->
-        <div id="stats" aria-live="polite">
-          <div class="stat-pill">
-            <span class="stat-k">Visibility</span>
-            <b id="statVis">Good</b>
-            <small id="statHaze">Haze 0%</small>
-          </div>
-          <div class="stat-pill">
-            <span class="stat-k">Mode</span>
-            <b id="statMode">Fog</b>
-            <small id="statReason">Auto ready</small>
-          </div>
-          <div class="stat-pill" id="glarePill">
-            <span class="stat-k">Glare</span>
-            <b id="statGlare">Low</b>
-            <small id="statGlarePct">0%</small>
-          </div>
-          <div class="stat-pill" id="rangePill">
-            <span class="stat-k" id="statRangeLabel">Speed</span>
-            <b id="statRange">--</b>
-            <small id="statSpeedSub">GPS off</small>
-          </div>
-        </div>
-
-        <!-- Sudden Glare Alert Toast -->
-        <div id="glareBanner" role="status" aria-live="polite" hidden>
-          High-beam glare — Anti-glare active
-        </div>
-
-        <!-- Interactive On-Canvas Compare Wipe Layer (active in Lab View) -->
-        <div id="compareLayer" role="slider" tabindex="0" aria-label="Before and after compare split" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <span class="cmp-tag cmp-tag-raw" id="tagRaw" hidden>ORIGINAL</span>
-          <span class="cmp-tag cmp-tag-pro" id="tagPro" hidden>CLEARWAY</span>
-          <div id="compareHandle" hidden>
-            <span class="handle-grip" aria-hidden="true">&#x2194;</span>
-          </div>
-        </div>
-
-        <!-- Floating Quick Action Bar on Viewport (shown ONLY in Lab View) -->
-        <div id="quickFloat">
-          <button type="button" class="qf-btn" id="qfAi" title="Toggle on-device AI hazard detection (animals, bikes, people, trucks)" aria-pressed="false">AI Detect</button>
-          <button type="button" class="qf-btn" id="qfCompare" title="Toggle 50/50 Compare Wipe (C)" aria-pressed="false">Split 50/50</button>
-          <button type="button" class="qf-btn" id="qfEdge" title="Toggle Edge &amp; Lane Assist (E)" aria-pressed="false">Edges</button>
-          <button type="button" class="qf-btn" id="qfMirror" title="Windshield HUD Mirror Flip (H)" aria-pressed="false">Mirror</button>
-          <button type="button" class="qf-btn" id="qfSnap" title="Save Comparison Snapshot PNG (S)">Snapshot</button>
-          <span class="qf-fps" id="qfFps" hidden>0 fps</span>
+      <!-- Drag-and-drop overlay -->
+      <div id="dropOverlay" hidden>
+        <div class="drop-card">
+          <svg class="ic ic-lg"><use href="#i-upload"/></svg>
+          <p>Drop a video or photo to enhance</p>
         </div>
       </div>
 
-      <!-- Status / Error Alert -->
-      <div id="msg" role="alert" aria-live="assertive" hidden></div>
+      <!-- Canvas-aligned overlay layer -->
+      <div id="canvasOverlay" hidden>
+        <canvas id="hazardCanvas" aria-hidden="true"></canvas>
 
-      <!-- Start / Landing Screen -->
+        <!-- One-time subtle horizon aiming guide -->
+        <div id="horizonGuide" hidden>
+          <div class="hg-line"></div>
+          <span class="hg-label">Align horizon here · Keep glass clean</span>
+        </div>
+
+        <!-- Press-and-hold Raw Peek Badge -->
+        <div id="rawBadge" hidden>RAW ORIGINAL</div>
+
+        <!-- Driving Mode: Exact-centered single slim telemetry pill -->
+        <div id="driveBar" aria-live="polite">
+          <span id="dbMode">Auto</span>
+          <i class="db-sep" aria-hidden="true"></i>
+          <span id="dbVis">Good</span>
+          <i class="db-sep" aria-hidden="true"></i>
+          <span id="dbSpeed">-- km/h</span>
+        </div>
+
+        <!-- Subtle top-left exit button in Drive Mode -->
+        <button type="button" id="btnDriveExit" class="fab-exit" aria-label="Exit driving mode" title="Exit" hidden>
+          <svg class="ic"><use href="#i-back"/></svg>
+        </button>
+
+        <!-- Context-only Hazard Alert Strip -->
+        <div id="alertStrip" role="alert" aria-live="assertive" hidden>
+          <svg class="ic"><use href="#i-alert"/></svg>
+          <span id="alertStripText">SLOW DOWN</span>
+        </div>
+
+        <!-- Low-FPS Safety Notice -->
+        <div id="lagBanner" role="alert" hidden>Frame lag detected — keep eyes on the road</div>
+
+        <!-- Driving Mode Bottom Controls (strictly 1 clean row, 48px touch targets) -->
+        <div id="driveDock" hidden>
+          <div class="dd-left">
+            <button type="button" class="dd-btn" id="btnDriveAi" aria-pressed="false" title="Toggle on-device AI hazard alerts">
+              <svg class="ic"><use href="#i-ai"/></svg><span id="driveAiLabel">AI</span>
+            </button>
+            <button type="button" class="dd-btn" id="btnDriveGps" aria-pressed="false" title="Toggle on-device GPS speed">
+              <svg class="ic"><use href="#i-gps"/></svg><span>GPS</span>
+            </button>
+            <button type="button" class="dd-btn" id="btnDriveAudio" data-audio="voice" aria-pressed="true" title="Cycle alerts: Voice / Beep / Mute">
+              <svg class="ic" id="driveAudioIcon"><use href="#i-voice"/></svg><span id="driveAudioLabel">Voice</span>
+            </button>
+            <button type="button" class="dd-btn dd-ghost" id="btnDriveToLab" title="Open Studio controls">
+              <svg class="ic"><use href="#i-sliders"/></svg><span>Studio</span>
+            </button>
+          </div>
+          <button type="button" id="driveModeFab" class="dd-mode is-auto" aria-label="Cycle driving mode: Auto, Day, Night">
+            <span id="fabLabel">AUTO</span>
+          </button>
+        </div>
+
+        <!-- Studio Compare Wipe Layer -->
+        <div id="compareLayer" role="slider" tabindex="0" aria-label="Before and after compare wipe" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="cmp-tag cmp-tag-raw" id="tagRaw" hidden>ORIGINAL</span>
+          <span class="cmp-tag cmp-tag-pro" id="tagPro" hidden>CLEARWAY</span>
+          <div id="compareHandle" hidden>
+            <span class="handle-knob" aria-hidden="true">
+              <svg class="ic"><use href="#i-mirror"/></svg>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Toast -->
+      <div id="msg" role="status" aria-live="polite" hidden></div>
+
+      <!-- Clean Above-The-Fold Landing Screen -->
       <section id="start">
-        <div class="hero-card">
-          <div class="hero-eyebrow">100% On-Device WebGL Optics &middot; Zero Cloud Uploads</div>
-          <h1>See clearer through <span>fog &amp; glare</span>.</h1>
-          <p class="hero-sub">
-            Real-time Dark Channel Prior dehazing, guided transmission filtering, 4&times;4 adaptive contrast,
-            noise-gated night shadow lift, and headlight glare suppression &mdash; running privately inside your browser.
-          </p>
-
-          <div class="safety-callout" role="note">
-            <strong>Safety Notice:</strong> Built for <em>parked testing, passengers, or securely mounted hands-free use only</em>.
-            Never hold or stare at a screen while driving. Digital processing lags slightly behind real life and cannot see through opaque fog.
-          </div>
-          <div class="safety-callout dnd-callout" role="note">
-            <strong>Before driving:</strong> Turn on <em>Do Not Disturb / Driving Focus</em> so notifications do not cover the road view. (Full blocking requires a native app.)
+        <div class="landing-shell">
+          <div class="landing-head">
+            <div class="landing-eyebrow">100% On-Device &middot; Zero Cloud Uploads</div>
+            <h1>Clearer road vision<br>in <span>fog, night &amp; glare</span>.</h1>
+            <p class="landing-sub">
+              Real-time haze reduction, anti-glare night lift, and optional offline AI hazard alerts &mdash; right in your browser.
+            </p>
           </div>
 
-          <div class="cta-grid">
+          <div class="landing-cta">
             <button type="button" id="go" class="btn-primary">
+              <svg class="ic"><use href="#i-camera"/></svg>
               <span>Start Live Camera</span>
             </button>
-            <label class="btn-secondary file-label" for="fileInput">
-              <span>Upload Video / Photo</span>
+            <label class="btn-secondary" for="fileInput">
+              <svg class="ic"><use href="#i-upload"/></svg>
+              <span>Upload Video or Photo</span>
               <input id="fileInput" type="file" accept="video/*,image/*" hidden>
             </label>
           </div>
 
-          <div class="demo-row">
-            <span class="demo-label">No foggy road right now? Try an instant animated demo:</span>
-            <div class="demo-btns demo-btns-3">
-              <button type="button" class="btn-demo" id="demoFog">
-                <span class="demo-dot fog-dot"></span> Foggy Highway
+          <div class="safety-line" role="note">
+            <svg class="ic"><use href="#i-shield"/></svg>
+            <span><strong>Hands-free safety:</strong> Use parked, as a passenger, or in a fixed mount. Enable Do Not Disturb before driving.</span>
+          </div>
+
+          <div class="demo-section">
+            <div class="demo-head">Try an instant live demo</div>
+            <div class="demo-cards">
+              <button type="button" class="demo-card" id="demoFog">
+                <span class="demo-thumb thumb-fog" aria-hidden="true">
+                  <svg viewBox="0 0 160 80" preserveAspectRatio="xMidYMid slice">
+                    <rect width="160" height="80" fill="#b9c8d4"/>
+                    <path d="M0 38 Q45 24 85 34 T160 32 V80 H0Z" fill="#9fb0bc"/>
+                    <path d="M68 38 H92 L148 80 H12Z" fill="#4f5961"/>
+                    <path d="M80 41 V78" stroke="#f0c858" stroke-width="2" stroke-dasharray="6 6"/>
+                    <rect x="86" y="45" width="22" height="14" rx="3" fill="#2d3740" opacity=".82"/>
+                    <circle cx="91" cy="54" r="3.5" fill="#ff4b42"/>
+                    <circle cx="103" cy="54" r="3.5" fill="#ff4b42"/>
+                    <rect width="160" height="80" fill="rgba(222,230,236,0.34)"/>
+                  </svg>
+                </span>
+                <span class="demo-meta">
+                  <strong>Foggy Highway</strong>
+                  <small>Haze cut &amp; edge clarity</small>
+                </span>
               </button>
-              <button type="button" class="btn-demo" id="demoNight">
-                <span class="demo-dot night-dot"></span> Night Glare
+
+              <button type="button" class="demo-card" id="demoNight">
+                <span class="demo-thumb thumb-night" aria-hidden="true">
+                  <svg viewBox="0 0 160 80" preserveAspectRatio="xMidYMid slice">
+                    <rect width="160" height="80" fill="#060c16"/>
+                    <path d="M68 38 H92 L148 80 H12Z" fill="#18212d"/>
+                    <path d="M80 41 V78" stroke="#d5b25b" stroke-width="2" stroke-dasharray="6 6" opacity=".65"/>
+                    <circle cx="52" cy="51" r="16" fill="rgba(185,220,255,0.28)"/>
+                    <circle cx="62" cy="51" r="16" fill="rgba(185,220,255,0.28)"/>
+                    <circle cx="52" cy="51" r="4" fill="#fff"/>
+                    <circle cx="62" cy="51" r="4" fill="#fff"/>
+                    <rect x="108" y="44" width="6" height="18" rx="2" fill="#2a3545"/>
+                    <circle cx="111" cy="40" r="3.5" fill="#2a3545"/>
+                  </svg>
+                </span>
+                <span class="demo-meta">
+                  <strong>Night Glare</strong>
+                  <small>Beam control &amp; shadow lift</small>
+                </span>
               </button>
-              <button type="button" class="btn-demo" id="demoNightFog">
-                <span class="demo-dot nightfog-dot"></span> Winter Night Fog
+
+              <button type="button" class="demo-card" id="demoNightFog">
+                <span class="demo-thumb thumb-nightfog" aria-hidden="true">
+                  <svg viewBox="0 0 160 80" preserveAspectRatio="xMidYMid slice">
+                    <rect width="160" height="80" fill="#131c29"/>
+                    <path d="M68 38 H92 L148 80 H12Z" fill="#253140"/>
+                    <path d="M80 41 V78" stroke="#d5b25b" stroke-width="2" stroke-dasharray="6 6" opacity=".5"/>
+                    <circle cx="56" cy="50" r="24" fill="rgba(165,198,232,0.34)"/>
+                    <circle cx="52" cy="50" r="3.5" fill="#f3f8ff"/>
+                    <circle cx="62" cy="50" r="3.5" fill="#f3f8ff"/>
+                    <circle cx="96" cy="52" r="9" fill="rgba(255,60,52,0.4)"/>
+                    <circle cx="108" cy="52" r="9" fill="rgba(255,60,52,0.4)"/>
+                    <rect width="160" height="80" fill="rgba(85,105,130,0.22)"/>
+                  </svg>
+                </span>
+                <span class="demo-meta">
+                  <strong>Winter Night Fog</strong>
+                  <small>Dual dehaze + anti-glare</small>
+                </span>
               </button>
             </div>
           </div>
-
-          <ul class="feature-chips" aria-label="Key capabilities">
-            <li>Dual Night + Fog Dehaze</li>
-            <li>Smooth Auto Crossfade</li>
-            <li>Noise-Gated Night Lift</li>
-            <li>Adaptive Glare Limiter</li>
-            <li>Sobel Lane / Edge Assist</li>
-            <li>Red Night-Safe UI</li>
-            <li>Windshield Mirror Mode</li>
-          </ul>
         </div>
       </section>
 
-      <!-- Video Playback Bar (shown only when an uploaded video is active) -->
+      <!-- Video Scrubber (shown only when an uploaded video is playing) -->
       <div id="mediaBar" hidden>
-        <button type="button" class="mb-btn" id="mbPlay" title="Play / Pause (Space)" aria-pressed="false">Pause</button>
-        <input id="mbSeek" type="range" min="0" max="1000" value="0" aria-label="Video seek position">
+        <button type="button" class="mb-btn" id="mbPlay" aria-pressed="false">Pause</button>
+        <input id="mbSeek" type="range" min="0" max="1000" value="0" aria-label="Seek video">
         <span id="mbTime">0:00 / 0:00</span>
-        <button type="button" class="mb-btn" id="mbLoop" title="Toggle loop" aria-pressed="true">Loop</button>
+        <button type="button" class="mb-btn" id="mbLoop" aria-pressed="true">Loop</button>
       </div>
     </main>
 
-    <!-- Bottom Cockpit Control Dock (shown ONLY in Test / Demo Mode) -->
-    <nav id="panel" aria-label="ClearWay vision controls">
-      <div class="panel-top-row">
-        <div class="mode-group mode-group-4" role="group" aria-label="Vision mode">
-          <button type="button" data-m="a" aria-pressed="true">Auto</button>
-          <button type="button" data-m="0" aria-pressed="false">Fog</button>
-          <button type="button" data-m="1" aria-pressed="false">Night</button>
-          <button type="button" data-m="2" aria-pressed="false" title="Simultaneous dehazing, shadow lift &amp; glare cut for winter night fog">Night Fog</button>
-        </div>
+    <!-- Studio Mode Tabbed Bottom Console (zero video occlusion!) -->
+    <nav id="panel" aria-label="Studio controls" hidden>
+      <div class="console-tabs" role="tablist" aria-label="Control sections">
+        <button type="button" role="tab" class="tab-btn" data-tab="modes" aria-selected="true">
+          <svg class="ic"><use href="#i-fog"/></svg><span>Modes</span>
+        </button>
+        <button type="button" role="tab" class="tab-btn" data-tab="tune" aria-selected="false">
+          <svg class="ic"><use href="#i-sliders"/></svg><span>Tune</span>
+        </button>
+        <button type="button" role="tab" class="tab-btn" data-tab="ai" aria-selected="false">
+          <svg class="ic"><use href="#i-ai"/></svg><span>AI Alerts</span>
+        </button>
+        <button type="button" role="tab" class="tab-btn" data-tab="tools" aria-selected="false">
+          <svg class="ic"><use href="#i-tools"/></svg><span>Tools</span>
+        </button>
+      </div>
 
-        <div class="panel-utils">
-          <div class="cam-controls" id="camControls" hidden>
-            <button type="button" class="util-btn" id="btnCamFlip" title="Switch Front/Rear Camera">Flip Cam</button>
-            <button type="button" class="util-btn" id="btnTorch" title="Toggle Flashlight / Torch" hidden aria-pressed="false">Torch</button>
+      <!-- Tab 1: Modes -->
+      <div class="tab-pane" data-pane="modes">
+        <div class="mode-cards" role="group" aria-label="Vision mode">
+          <button type="button" class="mode-card" data-m="a" aria-pressed="true">
+            <svg class="ic"><use href="#i-auto"/></svg>
+            <strong>Auto</strong>
+            <small>Smart blend</small>
+          </button>
+          <button type="button" class="mode-card" data-m="0" aria-pressed="false">
+            <svg class="ic"><use href="#i-fog"/></svg>
+            <strong>Fog</strong>
+            <small>Day haze cut</small>
+          </button>
+          <button type="button" class="mode-card" data-m="1" aria-pressed="false">
+            <svg class="ic"><use href="#i-moon"/></svg>
+            <strong>Night</strong>
+            <small>Shadow + glare</small>
+          </button>
+          <button type="button" class="mode-card" data-m="2" aria-pressed="false">
+            <svg class="ic"><use href="#i-fog"/></svg>
+            <strong>Night Fog</strong>
+            <small>Dual winter</small>
+          </button>
+        </div>
+        <div class="pane-foot">
+          <span class="status-note" id="statReason">Auto detection active</span>
+          <div class="cmp-pills">
+            <button type="button" class="mini-pill" data-cmp="0">Enhanced</button>
+            <button type="button" class="mini-pill" data-cmp="50">50 / 50</button>
+            <button type="button" class="mini-pill" data-cmp="100">Original</button>
           </div>
-          <button type="button" class="util-btn" id="btnTune" aria-expanded="false" aria-controls="tuneDrawer">Tune &#x25BE;</button>
-          <button type="button" class="util-btn" id="btnReset" title="Reset sliders to defaults">Reset</button>
         </div>
       </div>
 
-      <!-- Primary Sliders Always Accessible -->
-      <div class="primary-sliders">
-        <label class="slider-row" for="k">
-          <span>Strength</span>
-          <input id="k" type="range" min="0" max="100" value="70">
-          <output id="kVal" for="k">70%</output>
-        </label>
-        <label class="slider-row" for="cmp">
-          <span>Compare</span>
-          <input id="cmp" type="range" min="0" max="100" value="0">
-          <output id="cmpVal" for="cmp">0%</output>
-        </label>
-      </div>
-
-      <!-- Expandable Pro Tuning Drawer -->
-      <div id="tuneDrawer" hidden>
-        <div class="tune-grid">
-          <label class="slider-row" for="glareCut">
+      <!-- Tab 2: Tune -->
+      <div class="tab-pane" data-pane="tune" hidden>
+        <div class="slider-grid">
+          <label class="sl-row" for="k">
+            <span>Strength</span>
+            <input id="k" type="range" min="0" max="100" value="70">
+            <output id="kVal" for="k">70%</output>
+          </label>
+          <label class="sl-row" for="cmp">
+            <span>Compare</span>
+            <input id="cmp" type="range" min="0" max="100" value="0">
+            <output id="cmpVal" for="cmp">0%</output>
+          </label>
+          <label class="sl-row" for="glareCut">
             <span>Glare Cut</span>
             <input id="glareCut" type="range" min="0" max="100" value="75">
             <output id="glareCutVal" for="glareCut">75%</output>
           </label>
-          <label class="slider-row" for="warm">
-            <span>Amber Filter</span>
-            <input id="warm" type="range" min="0" max="100" value="25">
-            <output id="warmVal" for="warm">25%</output>
+          <label class="sl-row" for="warm">
+            <span>Amber Tint</span>
+            <input id="warm" type="range" min="0" max="100" value="20">
+            <output id="warmVal" for="warm">20%</output>
           </label>
-          <label class="slider-row" for="exposure">
+          <label class="sl-row" for="exposure">
             <span>Exposure</span>
             <input id="exposure" type="range" min="-30" max="40" value="0">
             <output id="exposureVal" for="exposure">0%</output>
           </label>
-          <label class="slider-row" for="edgeLevel">
+          <label class="sl-row" for="edgeLevel">
             <span>Edge Assist</span>
             <input id="edgeLevel" type="range" min="0" max="100" value="0">
             <output id="edgeLevelVal" for="edgeLevel">Off</output>
           </label>
-          <label class="slider-row" id="zoomRow" for="camZoom" hidden>
-            <span>Cam Zoom</span>
+        </div>
+        <div class="pane-foot">
+          <span class="status-note">Drag directly on video to compare before &amp; after</span>
+          <button type="button" class="mini-pill" id="btnReset">Reset Defaults</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: AI Alerts -->
+      <div class="tab-pane" data-pane="ai" hidden>
+        <div class="ai-head-row">
+          <button type="button" class="tool-btn primary-toggle" id="qfAi" aria-pressed="false">
+            <svg class="ic"><use href="#i-ai"/></svg><span id="qfAiLabel">Enable AI Alerts</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnAiQuality" aria-pressed="false">Model: Fast</button>
+          <span class="status-note" id="aiStatusLine">Off · optical taillights active</span>
+        </div>
+        <div class="ai-controls-row">
+          <label class="sl-row sl-compact" for="aiSens">
+            <span>Sensitivity</span>
+            <input id="aiSens" type="range" min="20" max="90" value="55">
+            <output id="aiSensVal" for="aiSens">55%</output>
+          </label>
+          <div class="class-toggles" role="group" aria-label="Hazard classes">
+            <button type="button" class="mini-pill" data-cls="animal" aria-pressed="true">Animals</button>
+            <button type="button" class="mini-pill" data-cls="person" aria-pressed="true">People</button>
+            <button type="button" class="mini-pill" data-cls="bike" aria-pressed="true">Bikes</button>
+            <button type="button" class="mini-pill" data-cls="vehicle" aria-pressed="true">Vehicles</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4: Tools & Diagnostics -->
+      <div class="tab-pane" data-pane="tools" hidden>
+        <div class="tools-grid">
+          <button type="button" class="tool-btn" id="qfSnap">
+            <svg class="ic"><use href="#i-snap"/></svg><span>Snapshot</span>
+          </button>
+          <button type="button" class="tool-btn" id="qfMirror" aria-pressed="false">
+            <svg class="ic"><use href="#i-mirror"/></svg><span>Mirror HUD</span>
+          </button>
+          <button type="button" class="tool-btn" id="qfEdge" aria-pressed="false">
+            <svg class="ic"><use href="#i-eye"/></svg><span>Edges</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnFullscreen" aria-pressed="false">
+            <svg class="ic"><use href="#i-full"/></svg><span>Fullscreen</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnAutoNight" aria-pressed="true">
+            <svg class="ic"><use href="#i-moon"/></svg><span>Auto Night UI</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnCopyDiag">
+            <svg class="ic"><use href="#i-copy"/></svg><span>Copy Diag</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnCamFlip" hidden>
+            <svg class="ic"><use href="#i-flip"/></svg><span>Flip Cam</span>
+          </button>
+          <button type="button" class="tool-btn" id="btnTorch" aria-pressed="false" hidden>
+            <svg class="ic"><use href="#i-torch"/></svg><span>Torch</span>
+          </button>
+        </div>
+        <div class="pane-foot">
+          <label class="inline-check"><input type="checkbox" id="snapSideBySide" checked> Side-by-side snapshot</label>
+          <label class="sl-row sl-zoom" id="zoomRow" for="camZoom" hidden>
+            <span>Zoom</span>
             <input id="camZoom" type="range" min="100" max="300" value="100">
             <output id="camZoomVal" for="camZoom">1.0&times;</output>
           </label>
-        </div>
-
-        <div class="quick-cmp-row">
-          <span class="qc-label">Quick Compare:</span>
-          <button type="button" class="qc-btn" data-cmp="0">Enhanced (0%)</button>
-          <button type="button" class="qc-btn" data-cmp="50">Split (50%)</button>
-          <button type="button" class="qc-btn" data-cmp="100">Original (100%)</button>
-          <button type="button" class="qc-btn" id="btnAiQuality" aria-pressed="false" title="Switch AI model between Fast (lite) and Accurate (full MobileNet v2)">AI: Fast</button>
-          <label class="qc-check"><input type="checkbox" id="snapSideBySide" checked> Save Snapshot Side-by-Side</label>
+          <span class="status-note" id="diagSummary">GPU ready</span>
         </div>
       </div>
     </nav>
   </section>
 
-  <!-- Comprehensive Driving Safety & App Guidelines Footer -->
+  <!-- Scannable Driving Safety Field Manual Footer -->
   <footer id="guidelines">
     <div class="footer-inner">
-      <div class="footer-head">
+      <div class="footer-top">
         <div>
-          <span class="footer-eyebrow">ClearWay Field Manual</span>
-          <h2>Driving Safety Guidelines &amp; App Reference</h2>
-          <p>Essential best practices for foggy days, night driving, and safe hands-free testing of ClearWay.</p>
+          <span class="footer-kicker">Safety Field Manual</span>
+          <h2>Guidelines for Fog &amp; Night Driving</h2>
         </div>
-        <a href="#top" class="back-top-btn">&uarr; Back to Live View</a>
+        <a href="#top" class="back-top">&uarr; Top</a>
       </div>
 
+      <!-- 4 Golden Rules Strip -->
+      <div class="golden-strip">
+        <div class="golden-tile">
+          <svg class="ic"><use href="#i-fog"/></svg>
+          <strong>Low Beams Only</strong>
+          <span>High beams blind in fog</span>
+        </div>
+        <div class="golden-tile">
+          <svg class="ic"><use href="#i-shield"/></svg>
+          <strong>4–6s Gap</strong>
+          <span>Double braking distance</span>
+        </div>
+        <div class="golden-tile">
+          <svg class="ic"><use href="#i-moon"/></svg>
+          <strong>Dim Cabin</strong>
+          <span>Preserve night vision</span>
+        </div>
+        <div class="golden-tile">
+          <svg class="ic"><use href="#i-eye"/></svg>
+          <strong>Eyes on Road</strong>
+          <span>Never hold phone driving</span>
+        </div>
+      </div>
+
+      <!-- Concise 4-Card Field Reference -->
       <div class="guide-grid">
         <article class="guide-card">
-          <div class="guide-icon" aria-hidden="true">01</div>
-          <h3>Foggy-Day Driving Guidelines</h3>
+          <h3><svg class="ic"><use href="#i-fog"/></svg> Foggy Day</h3>
           <ul>
-            <li><strong>Low beams &amp; fog lights only:</strong> Never use high beams in fog &mdash; they reflect off water droplets and create a blinding white wall.</li>
-            <li><strong>Slow down &amp; double your gap:</strong> Maintain at least a 4&ndash;6 second following distance so you can stop inside your visible range.</li>
-            <li><strong>Track road edge markings:</strong> Use painted kerb lines and reflector posts as your guide instead of staring only at taillights ahead.</li>
-            <li><strong>Keep glass crystal clear:</strong> Run your defogger, A/C demist, and wipers intermittently to eliminate interior condensation and mist film.</li>
-            <li><strong>Stop safely off the road:</strong> If visibility collapses near zero, pull completely off the travel lane, switch off drive lights, and turn on hazard lights.</li>
+            <li>Use low beams &amp; fog lamps — never high beams.</li>
+            <li>Track painted kerb lines, not only taillights ahead.</li>
+            <li>Keep defroster &amp; wipers on to clear film.</li>
+            <li>In near-zero fog, stop off the lane with hazards on.</li>
           </ul>
         </article>
 
         <article class="guide-card">
-          <div class="guide-icon" aria-hidden="true">02</div>
-          <h3>Night Driving Guidelines</h3>
+          <h3><svg class="ic"><use href="#i-moon"/></svg> Night Driving</h3>
           <ul>
-            <li><strong>Dip high beams early:</strong> Switch to low beams roughly 150&ndash;300 m before oncoming vehicles or when following behind another car.</li>
-            <li><strong>Defeat oncoming glare:</strong> Never stare into headlights; shift your gaze slightly downward toward the outer edge line of your lane.</li>
-            <li><strong>Clean glass &amp; lenses:</strong> Smudges inside the windshield, dirty mirrors, or hazy headlamps multiply starburst glare at night.</li>
-            <li><strong>Protect dark adaptation:</strong> Keep cabin &amp; screen brightness low. Switch ClearWay to the <strong>Amber</strong> or <strong>Red Night-Safe</strong> theme after dark.</li>
-            <li><strong>Stay alert &amp; rested:</strong> Night vision fatigues faster. Pause every 90&ndash;120 minutes, especially if lights begin to blur or streak.</li>
+            <li>Dip high beams 150–300 m before oncoming cars.</li>
+            <li>Look toward the outer lane edge when blinded by glare.</li>
+            <li>Clean inside windshield &amp; mirrors to kill starbursts.</li>
+            <li>Rest every 90–120 minutes against eye fatigue.</li>
           </ul>
         </article>
 
         <article class="guide-card">
-          <div class="guide-icon warn-icon" aria-hidden="true">03</div>
-          <h3>Safe App Usage &amp; Optical Limits</h3>
+          <h3><svg class="ic"><use href="#i-alert"/></svg> Winter Night Fog</h3>
           <ul>
-            <li><strong>Parked, passenger, or mounted only:</strong> Never hold a phone, tweak sliders, or watch the screen while operating a vehicle.</li>
-            <li><strong>Respect physical camera limits:</strong> Software cannot see through opaque fog walls, heavy rain sheets, or objects invisible to the lens.</li>
-            <li><strong>Expect slight digital latency:</strong> Real-time image processing lags behind your eyes &mdash; always prioritize looking directly at the road.</li>
-            <li><strong>Relative visibility &amp; hazard alerts:</strong> visibility category (<em>Good / Medium / Low / Very Low</em>), optical taillight checks, and optional on-device AI (<em>animals, bikes, people, cars, trucks</em>) are assistance cues only &mdash; not radar or automatic braking.</li>
-            <li><strong>Watch live frame rate:</strong> Always test on live video, not only a still photo. ClearWay scales resolution automatically and warns if live video drops below <code>15 fps</code>.</li>
-            <li><strong>Avoid windshield reflection:</strong> Only test Mirror HUD mode when parked or using a proper matte anti-glare dash mat off the sightline.</li>
+            <li>Run warm defroster early against frost &amp; mist.</li>
+            <li>Amber fog lamps cut milky backscatter better.</li>
+            <li>Expect black ice on bridges &amp; shaded curves.</li>
+            <li>Switch ClearWay to <strong>Amber</strong> or <strong>Red</strong> theme.</li>
           </ul>
         </article>
 
-        <article class="guide-card">
-          <div class="guide-icon" aria-hidden="true">04</div>
-          <h3>Quick Guide &amp; Troubleshooting</h3>
+        <article class="guide-card guide-warn">
+          <h3><svg class="ic"><use href="#i-shield"/></svg> Safe App Limits</h3>
           <ul>
-            <li><strong>Auto / Fog / Night / Night Fog:</strong> Use <em>Auto</em> or select <em>Night Fog</em> during winter nights to run dehazing, shadow lift, backscatter reduction, and glare cut together.</li>
-            <li><strong>Drag directly on video:</strong> Slide the vertical wipe handle left/right to compare <em>ORIGINAL</em> vs <em>CLEARWAY</em> in real time.</li>
-            <li><strong>Edge &amp; Lane Assist:</strong> Toggle <em>Edges</em> to highlight high-contrast road lines, kerbs, and silhouettes during low visibility.</li>
-            <li><strong>Camera won&rsquo;t open?</strong> Live camera access requires <code>https://</code> or <code>localhost</code> plus browser camera permission. Chrome, Edge, and Safari work best.</li>
-            <li><strong>Try without a camera:</strong> Launch any built-in animated demo (including <em>Winter Night Fog</em>) or upload a dashcam video or photo to test safely indoors.</li>
+            <li>Test parked, as a passenger, or hands-free mounted.</li>
+            <li>Software cannot see through opaque fog walls.</li>
+            <li>AI alerts &amp; visibility labels are cues, not radar.</li>
+            <li>Enable Do Not Disturb so popups never block video.</li>
           </ul>
         </article>
       </div>
 
-      <div class="winter-tip" role="note">
-        <strong>Winter Night Fog Tip:</strong> Freezing night fog combines darkness, drifting mist, and glowing headlight backscatter.
-        Keep your front defroster warm against frost, run <em>low beams + amber/yellow fog lights</em> (never high beams), watch for black ice near bridges,
-        and switch ClearWay to <em>Night Fog</em> with the <em>Amber</em> or <em>Red Night-Safe</em> HUD theme.
-      </div>
-
-      <div class="shortcuts-strip" aria-label="Keyboard shortcuts">
-        <span class="sc-title">Keyboard Shortcuts</span>
-        <span><kbd>M</kbd> Cycle Mode</span>
-        <span><kbd>C</kbd> 50/50 Compare</span>
-        <span><kbd>E</kbd> Edge Assist</span>
-        <span><kbd>T</kbd> Switch Theme</span>
-        <span><kbd>H</kbd> Mirror HUD</span>
-        <span><kbd>S</kbd> Save Snapshot</span>
-        <span><kbd>F</kbd> Fullscreen</span>
-        <span><kbd>Space</kbd> Play / Pause Video</span>
-        <span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> Move Wipe</span>
-      </div>
+      <!-- Clean Collapsible Shortcuts & Troubleshooting Accordion -->
+      <details class="footer-details">
+        <summary>Shortcuts, Tips &amp; Troubleshooting</summary>
+        <div class="details-body">
+          <div class="sc-row">
+            <span><kbd>M</kbd> Mode</span>
+            <span><kbd>C</kbd> 50/50 Split</span>
+            <span><kbd>E</kbd> Edges</span>
+            <span><kbd>T</kbd> Theme</span>
+            <span><kbd>H</kbd> Mirror</span>
+            <span><kbd>S</kbd> Snapshot</span>
+            <span><kbd>F</kbd> Fullscreen</span>
+            <span><kbd>Space</kbd> Play/Pause</span>
+            <span><kbd>Hold View</kbd> Raw Peek</span>
+          </div>
+          <p class="trouble-note">
+            Camera &amp; GPS require <code>https://</code> or <code>localhost</code>. First-time AI download caches locally for offline highways via Service Worker.
+          </p>
+        </div>
+      </details>
 
       <div class="footer-bottom">
-        <div class="privacy-badge">
-          <span class="priv-dot" aria-hidden="true"></span>
-          <strong>100% On-Device Privacy:</strong> Zero video frames, images, or location data ever leave your browser. All WebGL processing runs locally on your GPU.
-        </div>
-        <div class="footer-meta">
-          <span>ClearWay Pro &middot; v2.0</span>
-          <span aria-hidden="true">&middot;</span>
-          <span>For educational &amp; passenger visibility assistance &mdash; drive safely.</span>
-        </div>
+        <span class="priv-pill"><i class="priv-dot"></i> 100% On-Device · Zero Video or Location Uploads</span>
+        <span class="foot-ver">ClearWay v3.0 · Drive safely</span>
       </div>
     </div>
   </footer>
 
   <script src="shaders.js"></script>
+  <script src="renderer.js"></script>
   <script src="engine.js"></script>
   <script src="detector.js"></script>
   <script src="app.js"></script>
